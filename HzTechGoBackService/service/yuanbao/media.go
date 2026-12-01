@@ -19,15 +19,39 @@ const previewURL = "https://channels.weixin.qq.com/finder-preview/api/feed/get_f
 const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 func (s *Service) client() *http.Client {
+	if s.Client != nil {
+		return s.Client()
+	}
 	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 4
+	t.ResponseHeaderTimeout = 15 * time.Second
 	if s.DNS != "" {
-		resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "udp", s.DNS)
-		}}
-		t.Proxy = nil
-		t.DialContext = (&net.Dialer{Timeout: 6 * time.Second, Resolver: resolver}).DialContext
+		resolver := func(protocol string) *net.Resolver {
+			return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, protocol, s.DNS)
+			}}
+		}
+		primary := &net.Dialer{Timeout: 2500 * time.Millisecond, KeepAlive: 30 * time.Second, Resolver: resolver("tcp")}
+		fallback := &net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second, Resolver: resolver("udp")}
+		t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := primary.DialContext(ctx, network, address)
+			if err == nil || ctx.Err() != nil {
+				return conn, err
+			}
+			return fallback.DialContext(ctx, network, address)
+		}
 	}
 	return &http.Client{Transport: t, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func (s *Service) mediaClient() *http.Client {
+	if s.MediaClient != nil {
+		return s.MediaClient()
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 8
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func obj(m map[string]any, key string) map[string]any { r, _ := m[key].(map[string]any); return r }
 func str(m map[string]any, key string) string         { r, _ := m[key].(string); return r }

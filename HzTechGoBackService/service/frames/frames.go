@@ -76,6 +76,12 @@ type Service struct {
 	active  uint64
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
+
+	pickMu       sync.Mutex
+	picks        map[uint64]PickJob
+	queueMu      sync.Mutex
+	sliceQueue   []uint64
+	queueRunning bool
 }
 
 func (s *Service) dir(id uint64, args ...Options) string {

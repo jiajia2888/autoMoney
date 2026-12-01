@@ -1,0 +1,198 @@
+{
+ "2": [
+  {
+   "voice_model": 16,
+   "code": "zh",
+   "language": "中文"
+  },
+  {
+   "voice_model": 17,
+   "code": "en",
+   "language": "英文"
+  },
+  {
+   "voice_model": 18,
+   "code": "zh-yue",
+   "language": "中文(粤语)"
+  },
+  {
+   "voice_model": 19,
+   "code": "ja",
+   "language": "日语"
+  },
+  {
+   "voice_model": 20,
+   "code": "ko",
+   "language": "韩语"
+  },
+  {
+   "voice_model": 21,
+   "code": "es",
+   "language": "西班牙语"
+  },
+  {
+   "voice_model": 22,
+   "code": "fr",
+   "language": "法语"
+  },
+  {
+   "voice_model": 23,
+   "code": "it",
+   "language": "意大利语"
+  },
+  {
+   "voice_model": 24,
+   "code": "pt",
+   "language": "葡萄牙语"
+  },
+  {
+   "voice_model": 25,
+   "code": "de",
+   "language": "德语"
+  },
+  {
+   "voice_model": 26,
+   "code": "id",
+   "language": "印尼语"
+  },
+  {
+   "voice_model": 27,
+   "code": "ru",
+   "language": "俄语"
+  },
+  {
+   "voice_model": 28,
+   "code": "ar",
+   "language": "阿拉伯语"
+  },
+  {
+   "voice_model": 29,
+   "code": "vi",
+   "language": "越南语"
+  },
+  {
+   "voice_model": 30,
+   "code": "tr",
+   "language": "土耳其语"
+  },
+  {
+   "voice_model": 31,
+   "code": "nl",
+   "language": "荷兰语"
+  },
+  {
+   "voice_model": 32,
+   "code": "th",
+   "language": "泰语"
+  },
+  {
+   "voice_model": 33,
+   "code": "pl",
+   "language": "波兰语"
+  },
+  {
+   "voice_model": 34,
+   "code": "ro",
+   "language": "罗马尼亚语"
+  },
+  {
+   "voice_model": 35,
+   "code": "ms",
+   "language": "马来语"
+  },
+  {
+   "voice_model": 36,
+   "code": "tl",
+   "language": "菲律宾语"
+  }
+ ],
+ "3": [
+  {
+   "voice_model": 37,
+   "code": "zh",
+   "language": "中文"
+  },
+  {
+   "voice_model": 38,
+   "code": "en",
+   "language": "英语"
+  },
+  {
+   "voice_model": 39,
+   "code": "ja",
+   "language": "日语"
+  },
+  {
+   "voice_model": 40,
+   "code": "de",
+   "language": "德语"
+  },
+  {
+   "voice_model": 41,
+   "code": "fr",
+   "language": "法语"
+  },
+  {
+   "voice_model": 42,
+   "code": "es",
+   "language": "西班牙语"
+  },
+  {
+   "voice_model": 43,
+   "code": "ko",
+   "language": "韩语"
+  },
+  {
+   "voice_model": 44,
+   "code": "ar",
+   "language": "阿拉伯语"
+  },
+  {
+   "voice_model": 45,
+   "code": "ru",
+   "language": "俄语"
+  },
+  {
+   "voice_model": 46,
+   "code": "nl",
+   "language": "荷兰语"
+  },
+  {
+   "voice_model": 47,
+   "code": "it",
+   "language": "意大利语"
+  },
+  {
+   "voice_model": 48,
+   "code": "pl",
+   "language": "波兰语"
+  },
+  {
+   "voice_model": 49,
+   "code": "pt",
+   "language": "葡萄牙语"
+  }
+ ],
+ "9": [
+  {
+   "voice_model": 50,
+   "code": "zh",
+   "language": "中文"
+  },
+  {
+   "voice_model": 51,
+   "code": "en",
+   "language": "英文"
+  },
+  {
+   "voice_model": 52,
+   "code": "zh-yue",
+   "language": "中文(粤语)"
+  },
+  {
+   "voice_model": 53,
+   "code": "ja",
+   "language": "日语"
+  }
+ ]
+}

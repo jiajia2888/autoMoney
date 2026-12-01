@@ -36,8 +36,9 @@ type Authors struct {
 
 func (l *Login) form(ctx context.Context, path string, values url.Values) (map[string]any, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	saved, err := l.store.load()
+	revision := l.authRevision
+	l.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +49,13 @@ func (l *Login) form(ctx context.Context, path string, values url.Values) (map[s
 	c.setSession(saved.Session)
 	data, err := c.form(ctx, path, createPage, values)
 	if errors.Is(err, ErrExpired) {
-		if e := l.store.clear(); e != nil {
-			return nil, e
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if revision == l.authRevision {
+			if e := l.store.clear(); e != nil {
+				return nil, e
+			}
+			l.authRevision++
 		}
 	}
 	return data, err
@@ -108,6 +114,7 @@ func (c Crawler) FetchPosts(ctx context.Context, r benchmark.Request) (benchmark
 	if !ValidFinderID(r.AccountID) || r.MaxItems < 1 || r.MaxItems > 500 {
 		return result, errors.New("视频号作者或扫描上限无效")
 	}
+	started := time.Now()
 	cursor := r.Cursor
 	seenCursor := map[string]bool{}
 	seen := map[string]bool{}
@@ -135,21 +142,37 @@ func (c Crawler) FetchPosts(ctx context.Context, r benchmark.Request) (benchmark
 			return benchmark.Result{}, err
 		}
 		items, ok := data["objects"].([]any)
-		if !ok || len(items) == 0 {
-			return benchmark.Result{}, errors.New("微信未返回作品，无法确认账号无作品；请核验会话和作者")
-		}
-		if len(items) > limit {
-			return benchmark.Result{}, errors.New("微信返回作品超过请求页上限，已停止避免漏记")
+		if !ok {
+			return benchmark.Result{}, errors.New("微信作品响应格式不正确")
 		}
 		more, ok := data["continueFlag"].(bool)
 		if !ok {
 			return benchmark.Result{}, errors.New("微信作品响应缺少有效分页状态")
 		}
+		if len(items) == 0 {
+			if cursor != "" || (r.Backfill && page > 0) {
+				result.Complete = true
+				return result, nil
+			}
+			return benchmark.Result{}, errors.New("微信未返回作品，无法确认账号无作品；请核验会话和作者")
+		}
+		posts := make([]map[string]any, 0, len(items))
 		for _, item := range items {
 			m, ok := item.(map[string]any)
 			if !ok {
 				return benchmark.Result{}, errors.New("微信作品结构异常")
 			}
+			// Skip non-video envelope elements or control flags returned by WeChat
+			// e.g. {"flag": {"enableNewInquireResult": true}}
+			if str(m, "exportId") == "" && str(m, "description") == "" && m["accountInfo"] == nil {
+				continue
+			}
+			posts = append(posts, m)
+		}
+		if len(posts) > limit {
+			return benchmark.Result{}, errors.New("微信返回作品超过请求页上限，已停止避免漏记")
+		}
+		for _, m := range posts {
 			p, err := normalizePost(m, r.AccountID)
 			if err != nil {
 				return benchmark.Result{}, err
@@ -175,6 +198,13 @@ func (c Crawler) FetchPosts(ctx context.Context, r benchmark.Request) (benchmark
 		result.NextCursor = next
 		if len(result.Posts) >= r.MaxItems {
 			result.StopReason = "item_limit"
+			return result, nil
+		}
+		// Commit a bounded, validated historical batch before continuing with
+		// the opaque cursor. A later network failure cannot discard hundreds
+		// of already fetched historical posts. Live monitoring keeps its limit.
+		if r.Backfill && (page+1 >= 10 || time.Since(started) >= 40*time.Second) {
+			result.StopReason = "checkpoint"
 			return result, nil
 		}
 		delay := c.PageDelay

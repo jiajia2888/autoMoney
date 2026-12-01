@@ -125,3 +125,32 @@ func TestSamplingCountIntervalAndCacheIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestPipeline20SliceAndWorkBuddyPickPersistence(t *testing.T) {
+	if _, e := exec.LookPath("ffmpeg"); e != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	media := filepath.Join(t.TempDir(), "sample20.mp4")
+	if out, e := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=96x64:rate=12:duration=3", "-pix_fmt", "yuv420p", media).CombinedOutput(); e != nil {
+		t.Fatalf("fixture: %v %s", e, out)
+	}
+	s := &Service{Ctx: context.Background(), Root: t.TempDir(), Prepare: func(context.Context, uint64) (string, error) { return media, nil }}
+	s.EnsurePipelineSlice(7, true)
+	s.Wait()
+	j := s.GetPipelineSlice(7)
+	if j.Status != "success" || j.Count != 20 {
+		t.Fatalf("expected 20 frames sliced, got %+v", j)
+	}
+	picks, err := parseWorkBuddyPicks(`{"top_frames":[{"index":3,"score":96,"reason":"清晰正面"},{"index":10,"score":94,"reason":"姿态自然"},{"index":17,"score":92,"reason":"构图稳定"}]}`, 20, 3)
+	if err != nil || len(picks) != 3 || picks[0].Index != 3 || picks[2].Index != 17 {
+		t.Fatalf("parseWorkBuddyPicks failed: %+v %v", picks, err)
+	}
+	saved, err := s.SaveCustomPick(7, []int{4, 11, 18})
+	if err != nil || len(saved.TopFrames) != 3 || saved.TopFrames[1].Index != 11 {
+		t.Fatalf("SaveCustomPick failed: %+v %v", saved, err)
+	}
+	restored := &Service{Root: s.Root}
+	if got := restored.GetPick(7); got.Status != "success" || len(got.TopFrames) != 3 || got.TopFrames[0].Index != 4 {
+		t.Fatalf("expected persisted pick job, got %+v", got)
+	}
+}

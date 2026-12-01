@@ -24,3 +24,18 @@ config.json
 
 # Local skill distribution archive (not application source)
 /linjia-knowledge-portable.zip
+
+# User-provided Superdir reference credentials; keep analysis docs tracked.
+/docs/超级编导/token.txt
+/docs/超级编导/browser_state.json
+
+# Windows packaging output
+/build/
+/dist/
+
+# Local reverse-engineering captures and downloaded/generated reference artifacts
+/docs/超级编导/.workbuddy/
+/docs/超级编导/_extract/
+/docs/超级编导/web/
+/docs/超级编导/shots/
+/docs/超级编导/audio/

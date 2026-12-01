@@ -12,6 +12,7 @@ import (
 
 	"automoney/base"
 	"automoney/dao"
+	"automoney/service/download"
 	"automoney/service/monitor"
 	"automoney/service/wechat"
 	"github.com/gin-gonic/gin"
@@ -34,6 +35,10 @@ func id(c *gin.Context) (uint64, bool) {
 }
 
 func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.Engine {
+	return NewRouterWithDownloads(db, pagesDir, nil, monitors...)
+}
+
+func NewRouterWithDownloads(db *gorm.DB, pagesDir string, downloads *download.Service, monitors ...*monitor.Monitor) *gin.Engine {
 	var m *monitor.Monitor
 	if len(monitors) > 0 {
 		m = monitors[0]
@@ -56,7 +61,23 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+		limit := int64(1 << 20)
+		if c.Request.Method == "POST" && c.FullPath() == "/api/v1/production/ips/:id/images" {
+			limit = 13 << 20
+		}
+		// Local video upload has no shared middleware cap; each handler streams or
+		// validates its own input. Voice cloning is explicitly capped at 500 MiB
+		// plus multipart overhead before ParseMultipartForm can spool it to disk.
+		bigUpload := c.Request.Method == "POST" && (c.FullPath() == "/api/v1/production/ips/:id/slices/upload" || c.FullPath() == "/api/v1/kaipai/sources/upload")
+		if c.Request.Method == "POST" && c.FullPath() == "/api/v1/production/ips/:id/voice-clones" {
+			limit = 501 << 20
+		}
+		if c.Request.Method == "POST" && c.FullPath() == "/api/v1/kaipai/bgm" {
+			limit = 51 << 20
+		}
+		if !bigUpload {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		}
 		if c.Request.Method != "GET" && c.Request.Method != "HEAD" && c.Request.Method != "OPTIONS" {
 			if origin := c.GetHeader("Origin"); origin != "" {
 				u, err := url.Parse(origin)
@@ -82,7 +103,10 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 		}
 		ok(c, gin.H{"database_configured": db != nil, "benchmark_crawler": "python_expert_adapter", "busy": busy, "local_only": true})
 	})
-	r.StaticFile("/", filepath.Join(pagesDir, "index.html"))
+	r.GET("/", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache")
+		c.File(filepath.Join(pagesDir, "index.html"))
+	})
 	r.Static("/assets", filepath.Join(pagesDir, "assets"))
 	api := r.Group("/api/v1")
 	api.Use(func(c *gin.Context) {
@@ -112,7 +136,7 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			return
 		}
 		platform := c.DefaultQuery("platform", "dy")
-		var sec string
+		var sec, xhsHomepage string
 		var err error
 		if platform == "wx" {
 			sec = strings.TrimSpace(in.Input)
@@ -121,6 +145,8 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			}
 		} else if platform == "dy" {
 			sec, err = monitor.Normalize(in.Input)
+		} else if platform == "xhs" {
+			sec, xhsHomepage, err = m.ResolveXhs(c.Request.Context(), in.Input)
 		} else {
 			err = errors.New("无效平台")
 		}
@@ -128,10 +154,16 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			fail(c, 400, err.Error())
 			return
 		}
-		a := dao.BenchmarkAccount{Platform: platform, PlatformAccountID: sec, HomepageURL: "https://www.douyin.com/user/" + sec, DisplayName: strings.TrimSpace(in.DisplayName), Enabled: in.Enabled, IntervalMinutes: in.IntervalMinutes, Threshold: in.Threshold, MaxItems: in.MaxItems, NotifyNew: in.NotifyNew, NotifyThreshold: in.NotifyThreshold, NextCheckAt: time.Now().UTC(), LastStatus: "pending"}
+		a := dao.BenchmarkAccount{Platform: platform, PlatformAccountID: sec, HomepageURL: "https://www.douyin.com/user/" + sec, DisplayName: strings.TrimSpace(in.DisplayName), IPID: in.IPID, AutoDownload: in.AutoDownload, Enabled: in.Enabled, IntervalMinutes: in.IntervalMinutes, Threshold: in.Threshold, MaxItems: in.MaxItems, NotifyNew: in.NotifyNew, NotifyThreshold: in.NotifyThreshold, NextCheckAt: time.Now().UTC(), LastStatus: "pending"}
 		if platform == "wx" {
 			a.HomepageURL = ""
 			a.Threshold = 10000
+		} else if platform == "xhs" {
+			if xhsHomepage != "" {
+				a.HomepageURL = xhsHomepage
+			} else {
+				a.HomepageURL = monitor.NormalizeXhsHomepage(in.Input, sec)
+			}
 		}
 		if sec == monitor.KnownID {
 			a.DouyinNumber = "80185543890"
@@ -166,7 +198,10 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			fail(c, 400, err.Error())
 			return
 		}
+		prevInterval := a.IntervalMinutes
 		a.DisplayName = strings.TrimSpace(in.DisplayName)
+		a.IPID = in.IPID
+		a.AutoDownload = in.AutoDownload
 		a.Enabled = in.Enabled
 		a.IntervalMinutes = in.IntervalMinutes
 		a.Threshold = in.Threshold
@@ -176,7 +211,9 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 		a.MaxItems = in.MaxItems
 		a.NotifyNew = in.NotifyNew
 		a.NotifyThreshold = in.NotifyThreshold
-		a.NextCheckAt = time.Now().UTC().Add(time.Duration(a.IntervalMinutes) * time.Minute)
+		if prevInterval != a.IntervalMinutes || a.NextCheckAt.IsZero() {
+			a.NextCheckAt = time.Now().UTC().Add(time.Duration(a.IntervalMinutes) * time.Minute)
+		}
 		if err := db.Save(&a).Error; err != nil {
 			fail(c, 500, "保存规则失败")
 			return
@@ -201,6 +238,9 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			var a dao.BenchmarkAccount
 			if err := tx.First(&a, n).Error; err != nil {
 				return err
+			}
+			if e := tx.Where("video_id IN (SELECT id FROM videos WHERE account_id = ?)", n).Delete(&dao.CartEntry{}).Error; e != nil {
+				return e
 			}
 			for _, model := range []any{&dao.Video{}, &dao.Notification{}, &dao.CrawlRun{}, &dao.VideoTranscript{}} {
 				if err := tx.Where("account_id = ?", n).Delete(model).Error; err != nil {
@@ -232,7 +272,11 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 		ok(c, run)
 	})
 	api.POST("/collector/login", func(c *gin.Context) {
-		run, err := m.Enqueue(0, "login")
+		action := "login"
+		if c.Query("platform") == "xhs" {
+			action = "login:xhs"
+		}
+		run, err := m.Enqueue(0, action)
 		if err != nil {
 			fail(c, 409, err.Error())
 			return
@@ -241,6 +285,30 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 	})
 	api.GET("/videos", func(c *gin.Context) {
 		q := platformQuery(db.Model(&dao.Video{}), c, false)
+		if status := c.Query("download_status"); status != "" {
+			if status != "downloaded" && status != "not_downloaded" {
+				fail(c, 400, "下载状态筛选无效")
+				return
+			}
+			if downloads == nil {
+				fail(c, 503, "本地下载状态服务未接入")
+				return
+			}
+			ids, err := downloads.DownloadedIDs(c.Request.Context())
+			if err != nil {
+				fail(c, 500, "读取本地下载状态失败")
+				return
+			}
+			if len(ids) == 0 {
+				if status == "downloaded" {
+					q = q.Where("1 = 0")
+				}
+			} else if status == "downloaded" {
+				q = q.Where("id IN ?", ids)
+			} else {
+				q = q.Where("id NOT IN ?", ids)
+			}
+		}
 		if v := c.Query("account_id"); v != "" {
 			n, err := strconv.ParseUint(v, 10, 64)
 			if err != nil {
@@ -248,6 +316,22 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 				return
 			}
 			q = q.Where("account_id = ?", n)
+		}
+		if v := c.Query("ip_id"); v != "" {
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fail(c, 400, "IP筛选无效")
+				return
+			}
+			q = q.Where("account_id IN (SELECT id FROM benchmark_accounts WHERE ip_id = ?)", n)
+		}
+		if v := c.Query("cart_ip_id"); v != "" {
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fail(c, 400, "片源IP筛选无效")
+				return
+			}
+			q = q.Where("COALESCE((SELECT ip_id FROM cart_entries WHERE video_id = videos.id), (SELECT ip_id FROM benchmark_accounts WHERE id = videos.account_id), 0) = ?", n)
 		}
 		if v := c.Query("min_likes"); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
@@ -350,12 +434,91 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 	api.GET("/notifications", func(c *gin.Context) {
 		var rows []dao.Notification
 		q := platformQuery(db.Model(&dao.Notification{}), c, false).Where("kind <> ?", "baseline")
+		var from, to time.Time
+		zone := time.FixedZone("Asia/Shanghai", 8*60*60)
+		for _, f := range []struct{ key, op string }{{"date_from", ">="}, {"date_to", "<"}} {
+			if value := c.Query(f.key); value != "" {
+				d, err := time.ParseInLocation("2006-01-02", value, zone)
+				if err != nil {
+					fail(c, 400, "提醒日期格式应为 YYYY-MM-DD")
+					return
+				}
+				if f.key == "date_from" {
+					from = d
+				} else {
+					to = d
+					d = d.AddDate(0, 0, 1)
+				}
+				q = q.Where("created_at "+f.op+" ?", d.UTC())
+			}
+		}
+		if !from.IsZero() && !to.IsZero() && from.After(to) {
+			fail(c, 400, "开始日期不能晚于结束日期")
+			return
+		}
+		if v := c.Query("account_id"); v != "" {
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fail(c, 400, "账号筛选无效")
+				return
+			}
+			q = q.Where("account_id = ?", n)
+		}
+		if v := c.Query("ip_id"); v != "" {
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fail(c, 400, "IP筛选无效")
+				return
+			}
+			q = q.Where("account_id IN (SELECT id FROM benchmark_accounts WHERE ip_id = ?)", n)
+		}
+
+		if k := c.Query("kind"); k == "threshold" || k == "new" {
+			q = q.Where("kind = ?", k)
+		}
 		if c.Query("unread") == "true" {
 			q = q.Where("read = ?", false)
 		}
 		if q.Order("id DESC").Limit(100).Find(&rows).Error != nil {
 			fail(c, 500, "读取提醒失败")
 			return
+		}
+		if len(rows) > 0 {
+			var accs []dao.BenchmarkAccount
+			db.Find(&accs)
+			accMap := map[uint64]dao.BenchmarkAccount{}
+			for _, a := range accs {
+				accMap[a.ID] = a
+			}
+			vids := make([]uint64, 0, len(rows))
+			for _, r := range rows {
+				if r.VideoID > 0 {
+					vids = append(vids, r.VideoID)
+				}
+			}
+			vidMap := map[uint64]dao.Video{}
+			if len(vids) > 0 {
+				var vs []dao.Video
+				db.Select("id, nonce, likes, published_at").Where("id IN ?", vids).Find(&vs)
+				for _, v := range vs {
+					vidMap[v.ID] = v
+				}
+			}
+			for i := range rows {
+				if a, ok := accMap[rows[i].AccountID]; ok {
+					rows[i].Platform = a.Platform
+					rows[i].AccountName = a.DisplayName
+					rows[i].AccountInterval = a.IntervalMinutes
+					rows[i].AccountLastCheckedAt = a.LastCheckedAt
+					next := a.NextCheckAt
+					rows[i].AccountNextCheckAt = &next
+				}
+				if v, ok := vidMap[rows[i].VideoID]; ok {
+					rows[i].VideoNonce = v.Nonce
+					rows[i].VideoLikes = v.Likes
+					rows[i].VideoPublishedAt = v.PublishedAt
+				}
+			}
 		}
 		ok(c, rows)
 	})
@@ -384,6 +547,26 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 			fail(c, 500, "读取任务失败")
 			return
 		}
+		if len(rows) > 0 {
+			var accs []dao.BenchmarkAccount
+			db.Find(&accs)
+			accMap := map[uint64]dao.BenchmarkAccount{}
+			for _, a := range accs {
+				accMap[a.ID] = a
+			}
+			for i := range rows {
+				if a, ok := accMap[rows[i].AccountID]; ok {
+					rows[i].Platform = a.Platform
+					rows[i].AccountName = a.DisplayName
+				} else if rows[i].Kind == "login:xhs" {
+					rows[i].Platform = "xhs"
+					rows[i].AccountName = "连接小红书"
+				} else if rows[i].Kind == "login" {
+					rows[i].Platform = "dy"
+					rows[i].AccountName = "连接抖音"
+				}
+			}
+		}
 		ok(c, rows)
 	})
 	api.GET("/overview", func(c *gin.Context) {
@@ -408,6 +591,124 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 		counts["hits"] = hits
 		ok(c, counts)
 	})
+	api.GET("/monitor/schedule", func(c *gin.Context) {
+		var accs []dao.BenchmarkAccount
+		if db.Order("platform ASC, id ASC").Find(&accs).Error != nil {
+			fail(c, 500, "读取监控时间配置失败")
+			return
+		}
+		var lastChecked, nextCheck *time.Time
+		for i := range accs {
+			a := &accs[i]
+			if a.LastCheckedAt != nil && (lastChecked == nil || a.LastCheckedAt.After(*lastChecked)) {
+				t := *a.LastCheckedAt
+				lastChecked = &t
+			}
+			if a.Enabled && (nextCheck == nil || a.NextCheckAt.Before(*nextCheck)) {
+				t := a.NextCheckAt
+				nextCheck = &t
+			}
+		}
+		sched := m.GetSchedule()
+		ok(c, gin.H{
+			"interval_minutes": sched.IntervalMinutes,
+			"window_start":     sched.WindowStart,
+			"window_end":       sched.WindowEnd,
+			"in_window":        m.InScheduleWindow(time.Now()),
+			"last_checked_at":  lastChecked,
+			"next_check_at":    nextCheck,
+			"accounts":         accs,
+		})
+	})
+	api.PUT("/monitor/schedule", func(c *gin.Context) {
+		var in struct {
+			Scope            string          `json:"scope"`
+			IntervalMinutes  int             `json:"interval_minutes"`
+			WindowStart      string          `json:"window_start"`
+			WindowEnd        string          `json:"window_end"`
+			AccountIntervals map[string]int  `json:"account_intervals"`
+			AccountEnabled   map[string]bool `json:"account_enabled"`
+			NotifyOnlyHits   *bool           `json:"notify_only_hits"`
+		}
+		if c.ShouldBindJSON(&in) != nil {
+			fail(c, 400, "无效 JSON")
+			return
+		}
+		if in.WindowStart == "" {
+			in.WindowStart = "00:00"
+		}
+		if in.WindowEnd == "" {
+			in.WindowEnd = "23:59"
+		}
+		if in.IntervalMinutes == 0 {
+			in.IntervalMinutes = m.GetSchedule().IntervalMinutes
+		}
+		sched := monitor.ScheduleConfig{
+			IntervalMinutes: in.IntervalMinutes,
+			WindowStart:     strings.TrimSpace(in.WindowStart),
+			WindowEnd:       strings.TrimSpace(in.WindowEnd),
+		}
+		if err := sched.Validate(); err != nil {
+			fail(c, 400, err.Error())
+			return
+		}
+		if err := m.SaveSchedule(sched); err != nil {
+			fail(c, 500, "保存监控时段失败")
+			return
+		}
+		var accs []dao.BenchmarkAccount
+		if db.Find(&accs).Error != nil {
+			fail(c, 500, "读取账号失败")
+			return
+		}
+		now := time.Now().UTC()
+		updated := 0
+		for _, a := range accs {
+			changed := false
+			targetInterval := a.IntervalMinutes
+			if in.Scope == "all" || (in.Scope != "" && in.Scope != "custom" && a.Platform == in.Scope) {
+				targetInterval = sched.IntervalMinutes
+				changed = true
+			}
+			idKey := strconv.FormatUint(a.ID, 10)
+			if customInt, ok := in.AccountIntervals[idKey]; ok {
+				if customInt < 5 || customInt > 10080 {
+					fail(c, 400, "单个账号检查间隔需为 5 至 10080 分钟")
+					return
+				}
+				targetInterval = customInt
+				changed = true
+			}
+			if en, ok := in.AccountEnabled[idKey]; ok && en != a.Enabled {
+				a.Enabled = en
+				changed = true
+			}
+			if in.NotifyOnlyHits != nil && (in.Scope == "all" || a.Platform == in.Scope || in.Scope == "custom") {
+				wantNew := !*in.NotifyOnlyHits
+				if a.NotifyNew != wantNew || !a.NotifyThreshold {
+					a.NotifyNew = wantNew
+					a.NotifyThreshold = true
+					changed = true
+				}
+			}
+			if changed {
+				a.IntervalMinutes = targetInterval
+				if a.LastCheckedAt != nil {
+					next := a.LastCheckedAt.Add(time.Duration(targetInterval) * time.Minute)
+					if next.Before(now) {
+						next = now.Add(30 * time.Second)
+					}
+					a.NextCheckAt = next
+				} else {
+					a.NextCheckAt = now.Add(time.Duration(targetInterval) * time.Minute)
+				}
+				if db.Save(&a).Error == nil {
+					updated++
+				}
+			}
+		}
+		ok(c, gin.H{"updated": updated, "schedule": sched})
+	})
 	r.NoRoute(func(c *gin.Context) { fail(c, 404, "route not found") })
 	return r
 }
@@ -415,7 +716,7 @@ func NewRouter(db *gorm.DB, pagesDir string, monitors ...*monitor.Monitor) *gin.
 // Optional platform filters preserve older clients while preventing mixed UI data.
 func platformQuery(q *gorm.DB, c *gin.Context, account bool) *gorm.DB {
 	p := c.Query("platform")
-	if p == "" {
+	if p == "" || p == "all" {
 		return q
 	}
 	if account {

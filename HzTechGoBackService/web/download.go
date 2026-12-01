@@ -113,6 +113,19 @@ func RegisterDownloadRoutes(r *gin.Engine, s *download.Service) {
 		c.Header("Content-Type", "video/mp4")
 		c.FileAttachment(p, name)
 	})
+	r.POST("/api/v1/videos/:id/comments", func(c *gin.Context) {
+		n, yes := id(c)
+		if !yes {
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		res, err := s.ExtractXhsComments(c.Request.Context(), n)
+		if err != nil {
+			respondError(c, err)
+			return
+		}
+		ok(c, res)
+	})
 }
 
 func RegisterYuanbaoRoutes(r *gin.Engine, s *yuanbao.Service) {

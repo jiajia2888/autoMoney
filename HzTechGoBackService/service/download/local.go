@@ -38,6 +38,24 @@ func (s *Service) Ensure(ctx context.Context, id uint64) (string, error) {
 	}
 }
 
+// EnsureQueued waits for the shared download slot instead of dropping an
+// automatic download when a manual or earlier download is still running.
+func (s *Service) EnsureQueued(ctx context.Context, id uint64) (string, error) {
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		path, err := s.Ensure(ctx, id)
+		if !errors.Is(err, ErrBusy) {
+			return path, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
 // Poster is derived from the first decoded frame of the local, verified MP4.
 func (s *Service) Poster(ctx context.Context, id uint64) (string, error) {
 	media, _, err := s.File(id)

@@ -1,17 +1,18 @@
 package yuanbao
 
 import (
+	"automoney/util/proctree"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -33,6 +34,7 @@ type Connection struct {
 type Service struct {
 	Python, Script, Credentials, DNS string
 	Ctx                              context.Context
+	Client, MediaClient              func() *http.Client
 	mu                               sync.Mutex
 	state, message                   string
 	cancel                           context.CancelFunc
@@ -113,13 +115,7 @@ func (s *Service) Start() Connection {
 			args = append(args, "--proxy-server", proxy)
 		}
 		cmd := exec.CommandContext(ctx, abs(s.Python), args...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error {
-			if cmd.Process == nil {
-				return nil
-			}
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		}
+		proctree.Group(cmd)
 		cmd.WaitDelay = 3 * time.Second
 		for _, e := range os.Environ() {
 			if !strings.HasPrefix(e, "PYTHONPATH=") && !strings.HasPrefix(e, "PYTHONHOME=") && !strings.HasPrefix(e, "VIRTUAL_ENV=") {

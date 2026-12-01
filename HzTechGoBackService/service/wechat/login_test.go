@@ -3,6 +3,7 @@ package wechat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -245,5 +246,22 @@ func TestSessionJarBoundsLifetimeWithoutWeakeningCookieRules(t *testing.T) {
 	jar.SetCookies(u, []*http.Cookie{{Name: cookie.Name, Value: "", Path: cookie.Path, Secure: true, MaxAge: -1}})
 	if len(jar.Cookies(profile)) != 0 {
 		t.Fatal("cookie deletion ignored")
+	}
+}
+
+func TestRPCSessionExpiry(t *testing.T) {
+	for _, code := range []string{"-330", "-333", "-334"} {
+		for _, value := range []string{code, `"` + code + `"`} {
+			var body map[string]any
+			_ = json.Unmarshal([]byte(`{"error":{"name":"RpcError","rpcResult":{"returnCode":`+value+`,"private":"must-not-leak"}}}`), &body)
+			if err := checkResponse(body); !errors.Is(err, ErrExpired) {
+				t.Fatalf("code %s: %v", value, err)
+			}
+		}
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(`{"error":{"rpcResult":{"returnCode":17,"private":"must-not-leak"}}}`), &body)
+	if err := checkResponse(body); err == nil || errors.Is(err, ErrExpired) || strings.Contains(err.Error(), "must-not-leak") {
+		t.Fatalf("unexpected result: %v", err)
 	}
 }

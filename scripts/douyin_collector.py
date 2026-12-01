@@ -266,7 +266,10 @@ def main():
             async def entry():
                 task = asyncio.current_task()
                 loop = asyncio.get_running_loop()
-                loop.add_signal_handler(signal.SIGTERM, task.cancel)
+                try:
+                    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+                except NotImplementedError:  # Windows: parent ends the tree with taskkill
+                    pass
                 return await run(args)
             with contextlib.redirect_stdout(sys.stderr):
                 result = asyncio.run(entry())
@@ -276,7 +279,8 @@ def main():
         sys.exit(1)
     except Exception as exc:
         # Do not emit headers, cookies, or raw upstream responses into application logs.
-        message = str(exc) if isinstance(exc, ValueError) else f"{STAGE}失败（{type(exc).__name__}），请在连接抖音中检查登录配置或运行 make collector-doctor"
+        err_name = f"{type(exc).__name__}: {exc.name}" if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None) else type(exc).__name__
+        message = str(exc) if isinstance(exc, ValueError) else f"{STAGE}失败（{err_name}），请在连接抖音中检查登录配置或运行 make collector-doctor"
         print(json.dumps({"error": message}, ensure_ascii=False))
         sys.exit(1)
 

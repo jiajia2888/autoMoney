@@ -33,15 +33,16 @@ type work struct {
 	Cancel context.CancelFunc
 }
 type Service struct {
-	DB        *gorm.DB
-	Prepare   func(context.Context, dao.Video) (string, error)
-	Extractor Extractor
-	queue     chan work
-	parent    context.Context
-	mu        sync.Mutex
-	current   uint64
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
+	DB          *gorm.DB
+	Prepare     func(context.Context, dao.Video) (string, error)
+	ExtractNote func(context.Context, dao.Video) (string, string, error)
+	Extractor   Extractor
+	queue       chan work
+	parent      context.Context
+	mu          sync.Mutex
+	current     uint64
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
 }
 
 func New(db *gorm.DB, extractor Extractor) *Service {
@@ -125,22 +126,48 @@ func (s *Service) Cancel(videoID uint64) bool {
 func (s *Service) run(w work) {
 	defer w.Cancel()
 	defer func() { s.mu.Lock(); s.current = 0; s.cancel = nil; s.mu.Unlock() }()
-	s.DB.Model(&dao.VideoTranscript{}).Where("video_id = ?", w.Video.ID).Updates(map[string]any{"status": "running", "stage": "正在下载视频并用本机 Whisper 提取口播（最长 30 分钟视频）"})
+	var acc dao.BenchmarkAccount
+	isXhs := s.DB.First(&acc, w.Video.AccountID).Error == nil && acc.Platform == "xhs"
 	var result Result
 	var err error
-	if s.Prepare != nil {
-		var path string
-		path, err = s.Prepare(w.Ctx, w.Video)
+	customStage := ""
+	if isXhs && w.Video.Nonce == "normal" && s.ExtractNote != nil {
+		s.DB.Model(&dao.VideoTranscript{}).Where("video_id = ?", w.Video.ID).Updates(map[string]any{"status": "running", "stage": "正在提取小红书图文笔记完整正文…"})
+		var text, caption string
+		text, caption, err = s.ExtractNote(w.Ctx, w.Video)
 		if err == nil {
-			s.DB.Model(&dao.VideoTranscript{}).Where("video_id = ?", w.Video.ID).Update("stage", "视频已保存，正在本机提取口播；无需重复下载")
-			if extractor, ok := s.Extractor.(FileExtractor); ok {
-				result, err = extractor.ExtractFile(w.Ctx, path)
-			} else {
-				err = errors.New("本地文件转写未配置")
-			}
+			result = Result{Text: text, Caption: caption, Engine: "小红书笔记原文提取"}
+			customStage = "图文笔记正文已提取"
 		}
 	} else {
-		result, err = s.Extractor.Extract(w.Ctx, w.Video.URL)
+		s.DB.Model(&dao.VideoTranscript{}).Where("video_id = ?", w.Video.ID).Updates(map[string]any{"status": "running", "stage": "正在下载视频并用本机 Whisper 提取口播（最长 30 分钟视频）"})
+		if s.Prepare != nil {
+			var path string
+			path, err = s.Prepare(w.Ctx, w.Video)
+			if err == nil {
+				s.DB.Model(&dao.VideoTranscript{}).Where("video_id = ?", w.Video.ID).Update("stage", "视频已保存，正在本机提取口播；无需重复下载")
+				if extractor, ok := s.Extractor.(FileExtractor); ok {
+					result, err = extractor.ExtractFile(w.Ctx, path)
+				} else {
+					err = errors.New("本地文件转写未配置")
+				}
+			}
+		} else {
+			result, err = s.Extractor.Extract(w.Ctx, w.Video.URL)
+		}
+		if isXhs && s.ExtractNote != nil {
+			if noteText, noteCaption, noteErr := s.ExtractNote(w.Ctx, w.Video); noteErr == nil {
+				if result.Caption == "" {
+					result.Caption = noteCaption
+				}
+				if (err != nil || result.Text == "") && noteText != "" {
+					result.Text = noteText
+					result.Engine = "小红书笔记原文提取"
+					customStage = "视频无口播人声，已提取笔记配文正文"
+					err = nil
+				}
+			}
+		}
 	}
 	if result.Caption == "" && w.Video.LikesExact {
 		result.Caption = w.Video.Title
@@ -154,7 +181,11 @@ func (s *Service) run(w work) {
 		}
 		updates["status"], updates["stage"], updates["error"] = "error", "提取未完成", message
 	} else {
-		updates["status"], updates["stage"], updates["error"] = "success", "提取完成；语音识别结果请核对", ""
+		stage := "提取完成；语音识别结果请核对"
+		if customStage != "" {
+			stage = customStage
+		}
+		updates["status"], updates["stage"], updates["error"] = "success", stage, ""
 		updates["caption"], updates["text"], updates["srt"] = result.Caption, result.Text, result.SRT
 		updates["engine"], updates["duration"] = result.Engine, result.Duration
 	}

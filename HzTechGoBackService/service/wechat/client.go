@@ -3,14 +3,16 @@ package wechat
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -52,19 +54,16 @@ func newClient() *client { return clientWithDNS("") }
 
 // An optional dedicated resolver avoids broken local proxy DNS; TLS still verifies
 // the official hostname and redirects remain disabled. No system settings change.
-func clientWithDNS(server string) *client {
-	jar := newSessionJar()
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if server != "" {
-		resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "udp", server)
-		}}
-		transport.Proxy = nil
-		transport.DialContext = (&net.Dialer{Timeout: 4 * time.Second, Resolver: resolver}).DialContext
-	}
-	return &client{http: &http.Client{Transport: transport, Jar: jar, Timeout: 6 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, base: origin}
-}
+func clientWithDNS(server string) *client { return clientWithTransport(newWechatTransport(server)) }
 func checkResponse(v map[string]any) error {
+	// Promotion RPC failures wrap session expiry inside error.rpcResult.
+	if envelope, ok := v["error"].(map[string]any); ok {
+		if rpc, ok := envelope["rpcResult"].(map[string]any); ok {
+			if code := rpc["returnCode"]; code == float64(-330) || code == float64(-333) || code == float64(-334) || code == "-330" || code == "-333" || code == "-334" {
+				return ErrExpired
+			}
+		}
+	}
 	for _, key := range []string{"error", "errCode", "errcode", "ret", "Ret"} {
 		if value, ok := v[key]; ok && value != nil && value != false && value != float64(0) && value != "0" && value != "" {
 			if value == float64(-330) || value == float64(-333) || value == float64(-334) || value == "-330" || value == "-333" || value == "-334" {
@@ -93,7 +92,48 @@ func (c *client) form(ctx context.Context, path, page string, values url.Values)
 	return c.request(ctx, path, page, strings.NewReader(values.Encode()), "application/x-www-form-urlencoded")
 }
 func (c *client) request(ctx context.Context, path, page string, body io.Reader, contentType string) (map[string]any, error) {
-	req, err := http.NewRequestWithContext(ctx, "POST", c.base+"/promote/api/web/"+path+"?_pageUrl="+url.QueryEscape(page), body)
+	rawBody, err := io.ReadAll(io.LimitReader(body, 1<<20+1))
+	if err != nil || len(rawBody) > 1<<20 {
+		return nil, errors.New("生成微信请求失败")
+	}
+	budget := 12 * time.Second
+	if path == "transfer/MmFinderPromotionApiSvr/getFinderObject" {
+		budget = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	attempts := 1
+	if readOnlyWechatPath(path) {
+		attempts = 3
+	}
+	var last error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if ctx.Err() != nil {
+			return nil, networkError(ctx.Err())
+		}
+		if attempt > 0 {
+			timer := time.NewTimer(time.Duration(attempt) * 150 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, networkError(ctx.Err())
+			case <-timer.C:
+			}
+		}
+		result, err := c.requestOnce(ctx, path, page, rawBody, contentType)
+		if err == nil {
+			return result, nil
+		}
+		last = err
+		var transient *NetworkError
+		if !errors.As(err, &transient) || !transient.Retryable {
+			return nil, err
+		}
+	}
+	return nil, last
+}
+func (c *client) requestOnce(ctx context.Context, path, page string, body []byte, contentType string) (map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, "POST", c.base+"/promote/api/web/"+path+"?_pageUrl="+url.QueryEscape(page), bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("生成微信请求失败")
 	}
@@ -101,20 +141,52 @@ func (c *client) request(ctx context.Context, path, page string, body io.Reader,
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Referer", page)
-	res, err := c.http.Do(req)
+	var stage atomic.Value
+	stage.Store("连接")
+	trace := &httptrace.ClientTrace{DNSStart: func(httptrace.DNSStartInfo) { stage.Store("DNS解析") }, DNSDone: func(v httptrace.DNSDoneInfo) {
+		if v.Err == nil {
+			stage.Store("连接")
+		}
+	}, TLSHandshakeStart: func() { stage.Store("TLS握手") }, TLSHandshakeDone: func(_ tls.ConnectionState, e error) {
+		if e == nil {
+			stage.Store("请求发送")
+		}
+	}, WroteRequest: func(v httptrace.WroteRequestInfo) {
+		if v.Err == nil {
+			stage.Store("响应等待")
+		}
+	}, GotFirstResponseByte: func() { stage.Store("响应读取") }}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	h := *c.http
+	if path == "transfer/MmFinderPromotionApiSvr/getFinderObject" {
+		h.Timeout = 10 * time.Second
+	} else if readOnlyWechatPath(path) {
+		h.Timeout = 8 * time.Second
+	}
+	res, err := h.Do(req)
 	if err != nil {
-		return nil, errors.New("微信接口网络失败或超时，请稍后重试")
+		n := networkError(err)
+		if n.Stage == "连接或响应" {
+			n.Stage = stage.Load().(string)
+		}
+		return nil, n
 	}
 	defer res.Body.Close()
 	if res.StatusCode == 401 || res.StatusCode == 403 {
 		return nil, ErrExpired
 	}
+	if res.StatusCode == 502 || res.StatusCode == 503 || res.StatusCode == 504 {
+		return nil, &NetworkError{Stage: "服务器临时响应", Retryable: true}
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, errors.New("微信接口 HTTP 请求失败")
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20+1))
-	if err != nil || len(raw) > 1<<20 {
-		return nil, errors.New("微信响应读取失败或超出限制")
+	if err != nil {
+		return nil, networkError(err)
+	}
+	if len(raw) > 1<<20 {
+		return nil, errors.New("微信响应超出限制")
 	}
 	var result map[string]any
 	if json.Unmarshal(raw, &result) != nil || result == nil {

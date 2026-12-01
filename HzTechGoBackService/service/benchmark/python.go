@@ -1,6 +1,7 @@
 package benchmark
 
 import (
+	"automoney/util/proctree"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -39,13 +39,7 @@ func (p PythonCrawler) execute(ctx context.Context, args ...string) ([]byte, err
 		}
 	}
 	cmd.Env = append(cmd.Env, "PYTHONUNBUFFERED=1")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-	}
+	proctree.Group(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -93,13 +87,43 @@ func (p PythonCrawler) FetchPosts(ctx context.Context, r Request) (Result, error
 		return result, fmt.Errorf("采集器超过任务数量上限")
 	}
 	for _, v := range result.Posts {
-		if v.PlatformID == "" || v.Likes < 0 || !strings.HasPrefix(v.URL, "https://www.douyin.com/video/") {
+		if v.PlatformID == "" || v.Likes < 0 {
 			return result, fmt.Errorf("采集响应含无效作品")
+		}
+		if !strings.HasPrefix(v.URL, "https://www.douyin.com/video/") && !strings.HasPrefix(v.URL, "https://www.xiaohongshu.com/explore/") {
+			return result, fmt.Errorf("采集响应含无效作品链接")
 		}
 	}
 	return result, nil
 }
 func (p PythonCrawler) Login(ctx context.Context) error {
-	_, err := p.execute(ctx, "--mode", "login")
+	args := []string{"--mode", "login"}
+	if p.CredentialsFile != "" {
+		if path, err := filepath.Abs(p.CredentialsFile); err == nil {
+			args = append(args, "--credentials-file", path)
+		}
+	}
+	_, err := p.execute(ctx, args...)
 	return err
+}
+
+func (p PythonCrawler) ResolveCreator(ctx context.Context, query string) (string, string, error) {
+	args := []string{"--mode", "resolve", "--url", query}
+	if p.CredentialsFile != "" {
+		if path, err := filepath.Abs(p.CredentialsFile); err == nil {
+			args = append(args, "--credentials-file", path)
+		}
+	}
+	out, err := p.execute(ctx, args...)
+	if err != nil {
+		return "", "", err
+	}
+	var res struct {
+		UserID      string `json:"user_id"`
+		HomepageURL string `json:"homepage_url"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil || res.UserID == "" {
+		return "", "", fmt.Errorf("无法解析该小红书博主身份")
+	}
+	return res.UserID, res.HomepageURL, nil
 }

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"automoney/base"
 	"automoney/service/wechat"
+	"errors"
 	"github.com/gin-gonic/gin"
 	"strings"
 )
@@ -25,7 +27,7 @@ func RegisterWechatRoutes(r *gin.Engine, login *wechat.Login) {
 	r.POST("/api/v1/wechat/login", func(c *gin.Context) {
 		data, err := login.Start(c.Request.Context())
 		if err != nil {
-			fail(c, 502, err.Error())
+			wechatFailure(c, err)
 			return
 		}
 		ok(c, data)
@@ -40,7 +42,7 @@ func RegisterWechatRoutes(r *gin.Engine, login *wechat.Login) {
 		}
 		data, err := login.Poll(c.Request.Context(), in.ID)
 		if err != nil {
-			fail(c, 502, err.Error())
+			wechatFailure(c, err)
 			return
 		}
 		ok(c, data)
@@ -59,7 +61,7 @@ func RegisterWechatRoutes(r *gin.Engine, login *wechat.Login) {
 	r.POST("/api/v1/wechat/connection/verify", func(c *gin.Context) {
 		data, err := login.Verify(c.Request.Context())
 		if err != nil {
-			fail(c, 502, err.Error())
+			wechatFailure(c, err)
 			return
 		}
 		ok(c, data)
@@ -71,4 +73,13 @@ func RegisterWechatRoutes(r *gin.Engine, login *wechat.Login) {
 		}
 		ok(c, gin.H{"disconnected": true})
 	})
+}
+
+func wechatFailure(c *gin.Context, err error) {
+	var network *wechat.NetworkError
+	if errors.As(err, &network) {
+		c.JSON(502, base.APIResponse{Code: 502, Message: network.Error(), Data: gin.H{"retryable": network.Retryable}})
+		return
+	}
+	fail(c, 502, err.Error())
 }

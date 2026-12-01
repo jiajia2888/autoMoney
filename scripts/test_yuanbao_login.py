@@ -42,3 +42,38 @@ class LoginOverlayTest(unittest.TestCase):
         page.get_by_role.return_value.or_.return_value.filter.return_value.first.click.side_effect = TimeoutError('no overlay')
         with self.assertRaises(TimeoutError):
             open_login_widget(page)
+
+class LoginNetworkFallbackTest(unittest.TestCase):
+    def test_failed_dedicated_route_retries_system_network(self):
+        from unittest.mock import patch
+        import yuanbao_login as y
+        with patch.object(y, '_login_once', side_effect=[y.LoginNetworkError('网络失败'), {'status':'saved'}]) as run:
+            self.assertEqual(y.login('auth.json', proxy_server='http://127.0.0.1:1234'), {'status':'saved'})
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].kwargs['proxy_server'], 'http://127.0.0.1:1234')
+            self.assertIsNone(run.call_args_list[1].kwargs['proxy_server'])
+
+    def test_does_not_retry_scan_or_other_login_errors(self):
+        from unittest.mock import patch
+        import yuanbao_login as y
+        with patch.object(y, '_login_once', side_effect=ValueError('手机确认超时')) as run:
+            with self.assertRaisesRegex(ValueError, '手机确认超时'):
+                y.login('auth.json', proxy_server='http://127.0.0.1:1234')
+            self.assertEqual(run.call_count, 1)
+
+    def test_system_network_failure_is_bounded(self):
+        from unittest.mock import patch
+        import yuanbao_login as y
+        with patch.object(y, '_login_once', side_effect=y.LoginNetworkError('官网连接超时')) as run:
+            with self.assertRaisesRegex(y.LoginNetworkError, '官网连接超时'):
+                y.login('auth.json')
+            self.assertEqual(run.call_count, 1)
+
+    def test_qr_load_failure_falls_back_to_visible_browser(self):
+        from unittest.mock import patch
+        import yuanbao_login as y
+        with patch.object(y, '_login_once', side_effect=[y.LoginQRLoadError('加载官方二维码'), {'status': 'saved'}]) as run:
+            self.assertEqual(y.login('auth.json'), {'status': 'saved'})
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].kwargs['headless'], True)
+            self.assertEqual(run.call_args_list[1].kwargs['headless'], False)

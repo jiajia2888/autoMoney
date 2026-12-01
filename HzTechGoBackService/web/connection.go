@@ -7,9 +7,32 @@ import (
 
 // RegisterConnectionRoutes must be called on NewRouter so the same loopback,
 // origin and body-size guards apply to every credential operation.
-func RegisterConnectionRoutes(r *gin.Engine, store benchmark.CredentialStore) {
+func RegisterConnectionRoutes(r *gin.Engine, stores ...benchmark.CredentialStore) {
+	storeMap := make(map[string]benchmark.CredentialStore)
+	for _, s := range stores {
+		p := s.Platform
+		if p == "" {
+			p = "dy"
+		}
+		storeMap[p] = s
+	}
+	getStore := func(c *gin.Context) benchmark.CredentialStore {
+		p := c.DefaultQuery("platform", "dy")
+		if s, ok := storeMap[p]; ok {
+			return s
+		}
+		if s, ok := storeMap["dy"]; ok {
+			return s
+		}
+		if len(stores) > 0 {
+			return stores[0]
+		}
+		return benchmark.CredentialStore{}
+	}
+
 	r.GET("/api/v1/collector/connection", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
+		store := getStore(c)
 		status, err := store.Status()
 		if err != nil {
 			fail(c, 500, err.Error())
@@ -19,6 +42,7 @@ func RegisterConnectionRoutes(r *gin.Engine, store benchmark.CredentialStore) {
 	})
 	r.PUT("/api/v1/collector/connection", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
+		store := getStore(c)
 		var in struct {
 			Mode      string `json:"mode"`
 			Cookie    string `json:"cookie"`
@@ -41,7 +65,7 @@ func RegisterConnectionRoutes(r *gin.Engine, store benchmark.CredentialStore) {
 			return
 		}
 		creds := benchmark.Credentials{Cookie: in.Cookie, UserAgent: in.UserAgent}
-		if err := creds.Validate(); err != nil {
+		if err := creds.ValidateFor(store.Platform); err != nil {
 			fail(c, 400, err.Error())
 			return
 		}

@@ -25,11 +25,18 @@ type ConnectionStatus struct {
 	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 }
 
-type CredentialStore struct{ Path string }
+type CredentialStore struct {
+	Path     string
+	Platform string
+}
 
 var cookieName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
 func (c *Credentials) Validate() error {
+	return c.ValidateFor("dy")
+}
+
+func (c *Credentials) ValidateFor(platform string) error {
 	c.Cookie = strings.TrimSpace(c.Cookie)
 	if strings.HasPrefix(strings.ToLower(c.Cookie), "cookie:") {
 		c.Cookie = strings.TrimSpace(c.Cookie[len("cookie:"):])
@@ -40,8 +47,12 @@ func (c *Credentials) Validate() error {
 			return fmt.Errorf("Cookie 和 User-Agent 应为单行请求头值，请勿包含换行或其他字符")
 		}
 	}
+	platformName := "抖音"
+	if platform == "xhs" {
+		platformName = "小红书"
+	}
 	if len(c.Cookie) == 0 || len(c.Cookie) > 32768 || strings.ContainsAny(c.Cookie, "\r\n\x00") {
-		return fmt.Errorf("请粘贴完整、单行的抖音 Cookie（最多 32KB）")
+		return fmt.Errorf("请粘贴完整、单行的%s Cookie（最多 32KB）", platformName)
 	}
 	if len(c.UserAgent) < 10 || len(c.UserAgent) > 1024 || strings.ContainsAny(c.UserAgent, "\r\n\x00") {
 		return fmt.Errorf("请填写取得 Cookie 时同一浏览器的 User-Agent")
@@ -69,11 +80,20 @@ func (c *Credentials) Validate() error {
 			return fmt.Errorf("Cookie 第 %d 项与第 %d 项字段重复，请从同一个请求复制完整 Cookie，不要拼接多次内容", index+1, first)
 		}
 		seen[name] = index + 1
-		if (name == "sessionid" || name == "sessionid_ss") && value != "" {
-			auth = true
+		if platform == "xhs" {
+			if (name == "web_session" || name == "a1") && value != "" {
+				auth = true
+			}
+		} else {
+			if (name == "sessionid" || name == "sessionid_ss") && value != "" {
+				auth = true
+			}
 		}
 	}
 	if !auth {
+		if platform == "xhs" {
+			return fmt.Errorf("Cookie 缺少 web_session 或 a1 登录字段；请从小红书网页请求头复制完整 Cookie")
+		}
 		return fmt.Errorf("Cookie 缺少 sessionid 登录字段；单个 msToken 或 API Token 不能用于此入口")
 	}
 	return nil
@@ -89,14 +109,19 @@ func (s CredentialStore) Status() (ConnectionStatus, error) {
 		return status, fmt.Errorf("无法读取本地登录配置")
 	}
 	var c Credentials
-	if len(data) > 65536 || json.Unmarshal(data, &c) != nil || c.Validate() != nil {
+	if len(data) > 65536 || json.Unmarshal(data, &c) != nil || c.ValidateFor(s.Platform) != nil {
 		return status, fmt.Errorf("本地登录配置损坏，请重新保存")
+	}
+	if c.UpdatedAt.IsZero() {
+		if info, statErr := os.Stat(s.Path); statErr == nil {
+			c.UpdatedAt = info.ModTime().UTC()
+		}
 	}
 	return ConnectionStatus{Mode: "cookie", Configured: true, UpdatedAt: &c.UpdatedAt}, nil
 }
 
 func (s CredentialStore) Save(c Credentials) (ConnectionStatus, error) {
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateFor(s.Platform); err != nil {
 		return ConnectionStatus{}, err
 	}
 	c.UpdatedAt = time.Now().UTC()

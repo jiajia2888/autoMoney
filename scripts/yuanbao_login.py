@@ -13,8 +13,9 @@ def save_credentials(path, data):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, name = tempfile.mkstemp(prefix='.yuanbao-', dir=path.parent)
     try:
-        with os.fdopen(fd, 'w') as out:
-            os.fchmod(out.fileno(), 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            if hasattr(os, 'fchmod'):
+                os.fchmod(out.fileno(), 0o600)
             json.dump(data, out, ensure_ascii=False)
             out.flush()
             os.fsync(out.fileno())
@@ -42,7 +43,8 @@ def save_qr(path, png):
     fd, name = tempfile.mkstemp(prefix='.yuanbao-qr-', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as out:
-            os.fchmod(out.fileno(), 0o600)
+            if hasattr(os, 'fchmod'):
+                os.fchmod(out.fileno(), 0o600)
             out.write(png)
             out.flush()
             os.fsync(out.fileno())
@@ -65,12 +67,45 @@ def open_login_widget(page):
     return widget
 
 
+class LoginNetworkError(ValueError):
+    """The official site could not load before any login interaction."""
+
+
+class LoginQRLoadError(ValueError):
+    """The official QR widget did not appear in headless mode."""
+
+
 def login(path, timeout=300, proxy_server=None):
+    started = time.monotonic()
+    try:
+        return _login_once(path, timeout=timeout, proxy_server=proxy_server, headless=True)
+    except LoginNetworkError:
+        if not proxy_server:
+            raise
+        # A VPN/system proxy can make the dedicated DNS route unreachable.
+        # Retry once in a fresh isolated browser using the OS network settings.
+        remaining = max(1, timeout - (time.monotonic() - started))
+        return _login_once(path, timeout=remaining, proxy_server=None, headless=True)
+    except LoginQRLoadError:
+        remaining = max(30, timeout - (time.monotonic() - started))
+        return _login_once(path, timeout=remaining, proxy_server=proxy_server, headless=False)
+
+
+def _try_click_wechat_tab(page):
+    try:
+        wx_btn = page.get_by_role('button', name='微信登录').or_(page.get_by_text('微信登录', exact=True)).filter(visible=True).first
+        if wx_btn.is_visible():
+            wx_btn.click(timeout=3000, no_wait_after=True)
+    except Exception:
+        pass
+
+
+def _login_once(path, timeout=300, proxy_server=None, headless=True):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         stage = '启动浏览器'
-        browser = pw.chromium.launch(headless=True, timeout=45000, proxy={'server':proxy_server} if proxy_server else None)
+        browser = pw.chromium.launch(headless=headless, timeout=45000, proxy={'server':proxy_server} if proxy_server else None)
         context = None
         capture = None
         try:
@@ -85,35 +120,73 @@ def login(path, timeout=300, proxy_server=None):
                             captured[key] = value
             context.on('request', capture)
             stage = '加载元宝官网'
-            page.goto('https://yuanbao.tencent.com/', wait_until='domcontentloaded', timeout=45000)
+            try:
+                page.goto('https://yuanbao.tencent.com/', wait_until='domcontentloaded', timeout=30000)
+            except Exception as exc:
+                # Never expose raw browser errors: URLs may contain login data.
+                raise LoginNetworkError('无法连接元宝官网：网络通道连接失败或超时，请检查网络/VPN后重试') from exc
             stage = '打开微信登录'
             widget = open_login_widget(page)
+            if not widget.is_visible():
+                page.wait_for_timeout(1200)
+                if not widget.is_visible():
+                    _try_click_wechat_tab(page)
             stage = '加载官方二维码'
-            widget.wait_for(state='visible', timeout=30000)
-            # Only a clean, project-owned context is used. Waiting for the QR
-            # image prevents publishing an empty iframe as "ready".
-            frame = page.frame_locator('iframe[src^="https://open.weixin.qq.com/connect/qrconnect"]')
-            other_account = frame.get_by_role('button', name='使用其他头像、昵称或账号', exact=True)
-            if other_account.is_visible():
-                other_account.click()
-            qr = frame.locator('img.qrcode')
-            qr.wait_for(state='visible', timeout=30000)
-            save_qr(path, qr.screenshot())
+            if headless:
+                widget.wait_for(state='visible', timeout=15000)
+                # Only a clean, project-owned context is used. Waiting for the QR
+                # image prevents publishing an empty iframe as "ready".
+                frame = page.frame_locator('iframe[src^="https://open.weixin.qq.com/connect/qrconnect"]')
+                other_account = frame.get_by_role('button', name='使用其他头像、昵称或账号', exact=True)
+                if other_account.is_visible():
+                    other_account.click()
+                qr = frame.locator('img.qrcode')
+                qr.wait_for(state='visible', timeout=20000)
+                save_qr(path, qr.screenshot())
+            else:
+                # Visible fallback: user can directly click/scan in the isolated window.
+                try:
+                    widget.wait_for(state='visible', timeout=4000)
+                    frame = page.frame_locator('iframe[src^="https://open.weixin.qq.com/connect/qrconnect"]')
+                    qr = frame.locator('img.qrcode')
+                    qr.wait_for(state='visible', timeout=4000)
+                    save_qr(path, qr.screenshot())
+                except Exception:
+                    pass
             stage = '等待手机确认'
+            try:
+                user_agent = page.evaluate('navigator.userAgent')
+            except Exception:
+                user_agent = ''
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 if page.is_closed():
                     raise ValueError('元宝登录会话已关闭，尚未保存新会话')
-                cookies = context.cookies('https://yuanbao.tencent.com/api/weixin/get_parse_result')
+                try:
+                    cookies = context.cookies('https://yuanbao.tencent.com/api/weixin/get_parse_result')
+                except Exception:
+                    cookies = []
                 cookie = cookie_header(cookies, time.time())
                 if cookie:
-                    save_credentials(path, {'cookie': cookie, 'user_agent': page.evaluate('navigator.userAgent'), 'headers': captured, 'saved_at': int(time.time())})
+                    if not user_agent:
+                        try:
+                            user_agent = page.evaluate('navigator.userAgent')
+                        except Exception:
+                            user_agent = ''
+                    save_credentials(path, {'cookie': cookie, 'user_agent': user_agent, 'headers': captured, 'saved_at': int(time.time())})
                     return {'status': 'saved'}
-                page.wait_for_timeout(1000)
+                try:
+                    page.wait_for_timeout(1000)
+                except Exception:
+                    if page.is_closed():
+                        raise ValueError('元宝登录会话已关闭，尚未保存新会话')
+                    time.sleep(1)
             raise ValueError('元宝登录等待超时，请重新获取二维码')
         except ValueError:
             raise
         except Exception as exc:
+            if headless and stage in ('打开微信登录', '加载官方二维码'):
+                raise LoginQRLoadError('元宝登录未完成（' + stage + '），请重试') from exc
             raise ValueError('元宝登录未完成（' + stage + '），请重试') from exc
         finally:
             if context is not None and capture is not None:

@@ -8,3 +8,5 @@ aiomysql==0.2.0
 redis>=4.6,<6
 tenacity>=8.2,<10
 python-dotenv>=1,<2
+
+tos>=2.8,<3

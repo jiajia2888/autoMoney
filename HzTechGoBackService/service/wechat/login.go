@@ -33,13 +33,14 @@ type attempt struct {
 	result    LoginResult
 }
 type Login struct {
-	mu      sync.Mutex
-	store   store
-	pending *attempt
-	factory func() *client
+	mu           sync.Mutex
+	authRevision uint64
+	store        store
+	pending      *attempt
+	factory      func() *client
 }
 
-func NewLogin(path string) *Login { return &Login{store: store{path: path}, factory: newClient} }
+func NewLogin(path string) *Login { return NewLoginWithDNS(path, "") }
 func (l *Login) Status() (Connection, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -77,6 +78,8 @@ func (l *Login) Start(ctx context.Context) (LoginResult, error) {
 	return result, nil
 }
 func (l *Login) Poll(ctx context.Context, id string) (LoginResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	a := l.pending
@@ -125,6 +128,7 @@ func (l *Login) Poll(ctx context.Context, id string) (LoginResult, error) {
 		if err = l.store.save(credential{Session: a.client.session(), Identity: identity, VerifiedAt: time.Now().UTC()}); err != nil {
 			return LoginResult{}, err
 		}
+		l.authRevision++
 		a.result.State = "success"
 		a.result.Identity = &identity
 		a.challenge = nil
@@ -138,8 +142,9 @@ func (l *Login) Poll(ctx context.Context, id string) (LoginResult, error) {
 }
 func (l *Login) Verify(ctx context.Context) (Connection, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	saved, err := l.store.load()
+	revision := l.authRevision
+	l.mu.Unlock()
 	if err != nil {
 		return Connection{}, err
 	}
@@ -149,11 +154,17 @@ func (l *Login) Verify(ctx context.Context) (Connection, error) {
 	c := l.factory()
 	c.setSession(saved.Session)
 	identity, err := c.profile(ctx)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if revision != l.authRevision {
+		return Connection{}, errors.New("视频号连接已更新，请重新核验当前会话")
+	}
 	if err != nil {
 		if errors.Is(err, ErrExpired) {
 			if clearErr := l.store.clear(); clearErr != nil {
 				return Connection{}, clearErr
 			}
+			l.authRevision++
 		}
 		return Connection{}, err
 	}
@@ -165,6 +176,7 @@ func (l *Login) Verify(ctx context.Context) (Connection, error) {
 	if err = l.store.save(*saved); err != nil {
 		return Connection{}, err
 	}
+	l.authRevision++
 	return Connection{Configured: true, Identity: &identity, VerifiedAt: &saved.VerifiedAt}, nil
 }
 func (l *Login) Cancel(id string) error {
@@ -179,11 +191,13 @@ func (l *Login) Disconnect() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.pending = nil
+	l.authRevision++
 	return l.store.clear()
 }
 
 func NewLoginWithDNS(path, server string) *Login {
-	l := NewLogin(path)
-	l.factory = func() *client { return clientWithDNS(server) }
+	l := &Login{store: store{path: path}}
+	transport := newWechatTransport(server)
+	l.factory = func() *client { return clientWithTransport(transport) }
 	return l
 }

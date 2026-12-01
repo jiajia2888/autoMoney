@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestQueueDedupBusyAndFailure(t *testing.T) {
@@ -101,4 +102,75 @@ func TestWechatDispatchUsesLocalIDPath(t *testing.T) {
 	if err != nil || j.Status != "error" || j.Error != "no session" {
 		t.Fatal(j, err)
 	}
+}
+
+func TestEnsureQueuedWaitsForBusyDownload(t *testing.T) {
+	db, err := dao.OpenLocal("", filepath.Join(t.TempDir(), "queued.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = dao.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	sql, _ := db.DB()
+	defer sql.Close()
+	a := dao.BenchmarkAccount{Platform: "dy", PlatformAccountID: "queued-account"}
+	if err = db.Create(&a).Error; err != nil {
+		t.Fatal(err)
+	}
+	first := dao.Video{AccountID: a.ID, PlatformID: "7639685139231984950", URL: "https://www.douyin.com/video/7639685139231984950"}
+	second := dao.Video{AccountID: a.ID, PlatformID: "7639685139231984951", URL: "https://www.douyin.com/video/7639685139231984951"}
+	if err = db.Create(&first).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Create(&second).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	secondStarted := make(chan struct{})
+	s := &Service{DB: db, Root: t.TempDir(), Ctx: ctx, Run: func(_ context.Context, v dao.Video) error {
+		switch v.ID {
+		case first.ID:
+			close(firstStarted)
+			<-releaseFirst
+			return errors.New("first finished")
+		case second.ID:
+			close(secondStarted)
+			return errors.New("second finished")
+		default:
+			return errors.New("unexpected video")
+		}
+	}}
+	if _, err = s.Start(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	<-firstStarted
+	result := make(chan error, 1)
+	go func() {
+		_, queuedErr := s.EnsureQueued(ctx, second.ID)
+		result <- queuedErr
+	}()
+	select {
+	case <-secondStarted:
+		t.Fatal("queued download started while the shared slot was busy")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(releaseFirst)
+	select {
+	case <-secondStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("queued download did not start after the slot became free")
+	}
+	select {
+	case queuedErr := <-result:
+		if queuedErr == nil || queuedErr.Error() != "second finished" {
+			t.Fatalf("unexpected queued result: %v", queuedErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("queued download did not finish")
+	}
+	s.Wait()
 }

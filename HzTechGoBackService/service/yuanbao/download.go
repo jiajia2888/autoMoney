@@ -110,7 +110,8 @@ func (s *Service) Download(ctx context.Context, share string, source SourceVideo
 	if err != nil {
 		return err
 	}
-	h.Timeout = 180 * time.Second
+	mh := s.mediaClient()
+	defer mh.CloseIdleConnections()
 	if err = os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 		return errors.New("无法创建本机视频目录")
 	}
@@ -120,7 +121,7 @@ func (s *Service) Download(ctx context.Context, share string, source SourceVideo
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	if _, err = stream(ctx, h, media, f); err != nil {
+	if _, err = stream(ctx, mh, media, f); err != nil {
 		return err
 	}
 	if f.Sync() != nil || f.Close() != nil {
