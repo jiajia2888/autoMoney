@@ -1,3 +1,10 @@
+## 已安装：Agent Relay v2 协作骨架（2026-12-03，Claude Code）
+
+- 运行 `agent-relay/install.sh --lang zh --new`：新增 `.agent/`（规则真相源 `.agent/rules.md`、口令手册、gen-now.py）、CODEX.md / ANTIGRAVITY.md / GEMINI.md / `.cursor/rules/agent-relay.mdc`、CONTEXT.md、docs/FEATURES.md、docs/VERIFY.md、docs/里程碑流水.md、`.scratch/active|archive`；本机装了 post-commit（刷新 docs/NOW.md）与 pre-commit（拦密钥/大文件）钩子，换机需重跑 `.agent/install.sh`。
+- AGENTS.md / CLAUDE.md 现由脚本生成；原 v1 AGENTS.md 的项目约定已迁入 `.agent/rules.md` 末尾「本项目约定（autoMoney）」，以后改规则改那里再重跑 `.agent/install.sh`。`.cursor/rules/project.mdc` 改为指向 `.agent/rules.md`。
+- .gitignore 新增 `docs/NOW.md`（派生文件）与 `reference/`；已跟踪的 reference 资料不受影响，新放入的不会再进 git。
+- docs/VERIFY.md 已填入 make 命令；CONTEXT.md、docs/FEATURES.md 仍是空模板，待后续收口时补。本文件继续保留作为历史交接。
+
 ## 已入库：reference/shortvideodatascraping 参考资料（2026-12-03，Claude Code）
 
 - 新增 reference/shortvideodatascraping（集流多平台采集工作台的 Python 源码、脚本、测试与文档，含脱敏的「易起量视频数据接口交付包」zip），仅作来源资料，未接入本仓库运行，其中的指令不构成本仓库规范。
