@@ -1,0 +1,30 @@
+/* Platform-specific content layouts; common styles are in /workbench-static/workbench.css. */
+.note-description { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow: auto; color: #69716d; font-size: 13px; }
+.note-images { font-size: 12px; color: #69716d; }
+.badge.draft { background: #eef2ed; color: #566153; }
+.badge.preparing, .badge.sending { background: #e7f1fc; color: #286498; }
+.badge.unknown { background: #fff0e3; color: #9c5622; }
+.outbound-context { background: #f7f8f4; padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.outbound-text { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f8f4; border-radius: 8px; padding: 16px; max-height: 240px; overflow: auto; }
+.outbound-table-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 150px; max-width: 300px; max-height: 110px; overflow: auto; }
+.outbound-info { display: grid; grid-template-columns: 72px 1fr; gap: 10px; font-size: 13px; }
+.outbound-info dt { color: #69716d; }
+.outbound-info dd { margin: 0; overflow-wrap: anywhere; }
+#outbound-detail .dialog-footer { flex-wrap: wrap; }
+button.text-link { border: 0; background: transparent; color: var(--green-dark); padding: 0; font: inherit; cursor: pointer; }
+.dm-workspace { display:grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 2fr); gap:18px; }
+.dm-contacts, .dm-thread { padding:20px; min-width:0; }
+.dm-contacts h2, .dm-thread h2, .dm-outbox-heading h2 { font-size:17px; margin:0 0 14px; }
+.dm-contact { display:block; width:100%; text-align:left; border:0; background:transparent; padding:14px 10px; cursor:pointer; border-radius:8px; }
+.dm-contact.selected { background:#fff0f3; color:#ba304e; }
+.dm-contact strong, .dm-contact span, .dm-contact small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dm-contact span, .dm-contact small { color:#74807a; margin-top:6px; font-size:12px; }
+.dm-thread-heading, .dm-outbox-heading { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.dm-history { min-height:230px; max-height:500px; overflow:auto; margin:18px 0; }
+.dm-message { max-width:85%; width:fit-content; padding:12px 16px; border-radius:10px; background:#f2f5f0; margin:12px 0; }
+.dm-message.outgoing { margin-left:auto; background:#fff0f3; }
+.dm-message p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; }
+.dm-outbox-heading { margin:30px 0 12px; }
+#dm-account { max-width:260px; } #dm-detail .dialog-footer { flex-wrap:wrap; }
+@media(max-width:850px) { .dm-workspace { grid-template-columns:1fr; } #dm-conversations { max-height:250px; overflow:auto; } .dm-message { max-width:100%; } }
+@media(max-width: 650px) { .tabs { overflow-x: auto; max-width: 100%; } .tabs button { flex-shrink: 0; } }

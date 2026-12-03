@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "集流 · 本机登录助手",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "description": "在客户自己的浏览器完成小红书、抖音、快手和 B 站登录，并将所选平台 Cookie 保存到绑定的集流工作台。",
+  "permissions": [
+    "cookies",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://*.xiaohongshu.com/*",
+    "https://*.douyin.com/*",
+    "https://*.kuaishou.com/*",
+    "https://*.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "集流 · 本机登录助手",
+    "default_icon": "icon.png"
+  },
+  "incognito": "not_allowed",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp9/4nRMv23M1naase9vHuBHnCLBLAxwvmyxMO7ohIjmQjSEut2j8/VWxhh1DpXoQMFSdGupt6qRS0Ag/iriFXJwD/+CIkvneKaEqYB8Gy4qEmKDIFHA+RwzL/GHLZGSOvmZU57+ENXuKlAZCI0LNdB71awraFvCT1FJOJ+yHzm+Yt1yk2UGABalu9aHUpAunjxA15QiIBC/IoRLary2l3ZfkrdydW4XepFkfPJisLkjjGXKWqDwShXeodvhUgS1rY4HXk+z5vDdwe+ASAEDegx8FI8NiTeDzWaiCP9knLhPIvniC4NGoHWEv578bdhHKk6HSKZCe2Jtuoo+wEfmrdQIDAQAB"
+}

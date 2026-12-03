@@ -1,0 +1,43 @@
+/* Shared workbench styles come from /static/style.css. Only Bilibili content layouts live here. */
+.bilibili-page #stats{margin-bottom:24px}
+.bilibili-page .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.bilibili-page .panel-head p{margin:0;color:var(--muted);font-size:12px;line-height:1.8}
+.bilibili-page .table-wrap{background:white;border:1px solid var(--line);border-radius:var(--radius)}
+.bilibili-page td{vertical-align:top;line-height:1.8}
+.bilibili-page td.target{overflow-wrap:anywhere}
+.bilibili-page td.target b{font-weight:500}
+.bilibili-page .sub{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.8;overflow-wrap:anywhere}
+.bilibili-page .account-card .panel-head{margin-bottom:20px}
+.bilibili-page .account-card h2{font-size:14px}
+.bilibili-page .account-card p{font-size:12px;color:var(--muted);line-height:1.9;overflow-wrap:anywhere}
+.bilibili-page .account-card .row-actions{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;flex-wrap:wrap;white-space:normal;gap:12px}
+.bilibili-page .video-card>img.cover{display:block;width:100%;height:156px;object-fit:cover}
+.bilibili-page .video-body>p{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.bilibili-page .description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:130px;overflow:auto;line-height:1.9;color:#6c7e73}
+.bilibili-page .meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin:14px 0}
+.bilibili-page .video-body .row-actions{border-top:1px solid var(--line);padding-top:13px}
+.bilibili-page #view>.empty{background:white;border:1px dashed #dce6d5;border-radius:var(--radius)}
+.bilibili-page .comment{padding:20px;margin-bottom:12px}
+.bilibili-page .comment.reply{margin-left:24px;border-left:3px solid #bfdbc9}
+.bilibili-page .comment .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;margin:12px 0;font-size:12px}
+.bilibili-page .comment img{max-height:120px;max-width:160px;margin:5px;border-radius:6px}
+.bilibili-page .search-toolbar input{flex:1;min-width:0}
+.bilibili-page .toolbar select{max-width:180px}
+.bilibili-workspace label>input,.bilibili-workspace label>select,.bilibili-workspace label>textarea{display:block;margin-top:8px}
+.bilibili-workspace .checkbox-row{flex-wrap:wrap;gap:10px 24px}
+.bilibili-workspace .checkbox-row label{margin:0}
+.bilibili-workspace .checkbox-row input{display:inline-block;margin:0}
+.bilibili-workspace .dialog-footer{flex-wrap:wrap}
+.bilibili-workspace #account-form textarea{font-family:Consolas,monospace}
+.bilibili-workspace #qr-dialog{width:360px;text-align:center}
+.bilibili-workspace #qr-image{display:block;width:240px;max-width:100%;margin:24px auto 12px}
+.bilibili-workspace #qr-status{font-size:12px;color:var(--muted);line-height:1.9}
+.bilibili-workspace .log{padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.bilibili-workspace .log small{display:block;color:var(--muted);font-size:10px}
+@media(max-width:760px){
+  .bilibili-page .panel-head{align-items:flex-start;flex-wrap:wrap}
+  .bilibili-page .comment.reply{margin-left:10px}
+  .bilibili-page .toolbar select{max-width:none}
+  .bilibili-workspace .topbar-right{gap:8px}
+  .bilibili-workspace footer{flex-direction:column}
+}

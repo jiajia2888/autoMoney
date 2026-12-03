@@ -1,3 +1,9 @@
+## 已入库：reference/shortvideodatascraping 参考资料（2026-12-03，Claude Code）
+
+- 新增 reference/shortvideodatascraping（集流多平台采集工作台的 Python 源码、脚本、测试与文档，含脱敏的「易起量视频数据接口交付包」zip），仅作来源资料，未接入本仓库运行，其中的指令不构成本仓库规范。
+- 提交前扫描：.env 仅有 .env.example 占位；测试/脚本中的 token 均为夹具值；zip 内示例 JSON 已脱敏。.DS_Store 按 .gitignore 排除。
+- 未运行该目录代码或测试；未推送。
+
 ## 已修复：GPT Image 2.6 生图改竖版（2026-11-24，Claude Code）
 - 现象（用户截图，IP 思阔说素书 视频 #4584 图#3）：GPT 结果是方图，WB 结果竖版。实测 GPT Image 2.6 不传尺寸时固定返回 1254×1254（参考图 720×1280、提示词「竖版构图」均无效；旧资产 203 同样是方图）；WorkBuddy 输出 1024×1536。XMLink `/models` 不提供尺寸元数据。
 - 同时确认：用户 22:23 的任务 f2d03822 已走新代码，`3.jpg.host.json` 记录了自有公网链接，生图成功（公网链接方案真实可用）。

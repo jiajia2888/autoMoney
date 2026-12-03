@@ -1,0 +1,2 @@
+/* Platform-specific content layouts; common styles are in /workbench-static/workbench.css. */
+@media (max-width: 700px) { .sidebar-note { display: none; } }

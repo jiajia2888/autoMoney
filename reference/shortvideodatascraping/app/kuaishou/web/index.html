@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>快手 · 集流采集工作台</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261110-ui3"><link rel="stylesheet" href="/kuaishou-static/style.css?v=20261110-ui3">
+  <script defer src="/workbench-static/workbench.js?v=20261111-setup2"></script>
+  <script src="/kuaishou-static/app.js?v=20261111-client1" defer></script>
+<link rel="stylesheet" href="/workbench-static/platform-nav.css"><script src="/workbench-static/platform-nav.js" defer></script>
+<link rel="stylesheet" href="/workbench-static/workbench.css?v=20261111-setup2">
+<script defer src="/workbench-static/client-login.js?v=20261111-setup2"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#tasks"><span class="brand-mark">◉</span><span>集流<span class="brand-sub">内容数据工作台</span></span></a>
+    <div class="workspace"><span class="wechat-mark">快</span><div>快手空间<small>KUAISHOU</small></div><span class="workspace-dot"></span></div>
+    <div class="nav-caption">工作空间</div>
+    <nav aria-label="快手导航">
+      <a href="#tasks" data-page="tasks"><span>☷</span>采集任务</a>
+      <a href="#accounts" data-page="accounts"><span>▦</span>账号池</a>
+      <a href="#videos" data-page="videos"><span>▷</span>作品与文案</a>
+      <a href="#comments" data-page="comments"><span>▤</span>评论库</a>
+    </nav>
+    <div class="sidebar-note"><span class="small-dot"></span> 本地工作空间<p>账号、任务与采集资料，<br>统一保存在本地工作台。</p><span class="version">集流 · v0.1</span></div>
+  </aside>
+  <div class="main-shell">
+    <div id="platform-nav" class="platform-nav" role="navigation" aria-label="切换平台"></div>
+    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong id="breadcrumb">采集任务</strong></div><div class="topbar-right"><button id="refresh" class="icon-button" title="刷新数据" aria-label="刷新数据">↻</button></div></header>
+    <main>
+      <div class="page-heading"><div><div class="eyebrow">KUAISHOU COLLECTION</div><h1 id="page-title">采集任务</h1><p id="page-description">从关键词、博主主页或作品链接开始，整理文案和评论。</p></div><button class="button primary" id="main-create">＋ 新建采集任务</button></div>
+      <div class="stats-grid" id="stats"></div>
+      <div class="info-box" id="login-banner" hidden><span id="login-banner-message">正在等待登录</span><button class="button small-button" id="open-login-progress">查看登录进度</button></div>
+      <section class="page" id="tasks-page">
+        <div class="toolbar"><div class="tabs" id="task-tabs"><button class="selected" data-status="all">全部</button><button data-status="active">进行中</button><button data-status="succeeded">已完成</button><button data-status="partial">部分完成</button><button data-status="failed">需处理</button><button data-status="paused">已暂停</button></div></div>
+        <div class="panel" id="task-list"></div><div id="task-pagination" class="pagination"></div>
+      </section>
+      <section class="page" id="accounts-page" hidden>
+        <div class="info-box">先安装本机登录插件，再点击账号上的“获取 Cookie”。在你自己的浏览器中完成登录后自动加密保存，无需手动复制。保存后请点击“检测”确认会话可用。</div>
+        <div class="node-grid" id="account-list"></div>
+      </section>
+      <section class="page" id="videos-page" hidden>
+        <div class="toolbar"><form class="search-form" id="video-search"><input name="q" aria-label="搜索作品文案" placeholder="搜索标题或文案…"><button class="button" type="submit">搜索</button></form><div class="toolbar-actions"><button id="videos-clear" class="button" hidden>清除筛选</button><button class="button" data-export="videos">↓ 导出 CSV</button></div></div>
+        <div class="video-grid" id="video-list"></div><div id="video-pagination" class="pagination"></div>
+      </section>
+      <section class="page" id="comments-page" hidden>
+        <div class="toolbar"><form class="search-form" id="comment-search"><input name="q" aria-label="搜索评论" placeholder="搜索评论内容…"><button class="button" type="submit">搜索</button></form><div class="toolbar-actions"><button id="comments-clear" class="button" hidden>清除筛选</button><button class="button" data-export="comments">↓ 导出 CSV</button></div></div>
+        <div class="panel" id="comment-list"></div><div id="comment-pagination" class="pagination"></div>
+      </section>
+      <footer>集流 · 快手采集工作台<span id="updated-at">正在连接…</span></footer>
+    </main>
+  </div>
+  <dialog id="account-dialog"><form id="account-form">
+    <div class="dialog-heading"><h2 id="account-title">添加快手账号</h2><button type="button" class="close-button" data-close="account-dialog" aria-label="关闭">×</button></div>
+    <input type="hidden" name="id"><label for="account-name">账号名称</label><input id="account-name" name="name" maxlength="100" required placeholder="例如：内容研究账号">
+    <p class="field-help">填写名称后点击“保存并获取 Cookie”，使用登录插件在你自己的浏览器完成登录，Cookie 会自动加密保存。</p>
+    <details id="cookie-import"><summary>手动导入 Cookie（可选）</summary><label for="account-cookies">Cookie 内容</label><textarea id="account-cookies" name="cookies" rows="4" autocomplete="off" spellcheck="false" placeholder="可粘贴 Cookie 请求头、Cookie JSON 或 Playwright storage state。"></textarea>
+    <p class="field-help">Cookie 需包含 passToken 或 kuaishou.server.web_st。编辑时留空保留现有会话；手动导入后点击“仅保存账号”，再检测连接。</p></details>
+    <label for="account-interval">请求间隔（秒）</label><input id="account-interval" name="interval" type="number" min="3" max="300" value="5" required>
+    <div id="account-error" class="form-error" role="alert"></div><div class="dialog-footer"><button type="button" class="button" data-close="account-dialog">取消</button><button type="submit" class="button" value="save" id="account-save-only">仅保存账号</button><button type="submit" class="button primary" value="login" id="account-submit">保存并获取 Cookie</button></div>
+  </form></dialog>
+  <dialog id="task-dialog"><form id="task-form">
+    <div class="dialog-heading"><h2>新建快手采集任务</h2><button type="button" class="close-button" data-close="task-dialog" aria-label="关闭">×</button></div>
+    <label for="task-kind">采集方式</label><select id="task-kind" name="kind"><option value="keyword">关键词搜索</option><option value="creator">博主作品</option><option value="url">作品链接</option></select>
+    <label for="task-target" id="target-label">搜索关键词</label><textarea id="task-target" name="target" rows="3" required placeholder="例如：城市漫游"></textarea>
+    <label for="task-account">执行账号</label><select id="task-account" name="account_id"></select><p class="field-help">首次分配后绑定账号，恢复时沿用该会话。</p>
+    <div class="form-grid"><div><label for="max-videos">最多作品数</label><input id="max-videos" name="max_videos" type="number" min="1" max="200" value="20" required></div><div><label for="max-comments">每条作品最多评论数</label><input id="max-comments" name="max_comments" type="number" min="0" max="2000" value="100" required></div></div>
+    <div class="checkbox-row"><label><input name="replies" type="checkbox" checked> 包含回复</label><label><input name="download" type="checkbox"> 保存视频文件</label></div>
+    <p class="field-help">评论上限包含回复，填 0 仅采作品。支持快手官方分享链接；列表或评论未确认末页时标记部分完成。</p>
+    <div id="task-error" class="form-error" role="alert"></div><div class="dialog-footer"><button type="button" class="button" data-close="task-dialog">取消</button><button type="submit" class="button primary">创建采集任务</button></div>
+  </form></dialog>
+  <dialog id="qr-dialog"><div class="dialog-heading"><h2 id="login-title">登录快手</h2><button class="close-button" data-close="qr-dialog" aria-label="关闭">×</button></div><img id="qr-image" alt="快手登录二维码" hidden><p id="qr-message" role="status"></p><p class="field-help" id="login-help"></p><div class="dialog-footer" id="login-controls"><button class="button" data-action="cancel-login">取消登录</button><button class="button primary" data-action="confirm-login">检测并保存</button></div></dialog>
+  <dialog id="detail-dialog"><div class="dialog-heading"><h2>任务运行记录</h2><button class="close-button" data-close="detail-dialog" aria-label="关闭">×</button></div><div id="task-detail"></div></dialog>
+  <dialog id="auth-dialog"><form id="auth-form"><div class="dialog-heading"><h2>连接工作台</h2><button class="close-button" type="button" data-workbench-close aria-label="关闭">×</button></div><label for="admin-token">工作台访问令牌</label><input id="admin-token" type="password" required autocomplete="current-password"><p class="field-help">五个平台共用一个访问令牌，仅保存在当前标签页。未配置访问认证时无需填写。</p><div id="auth-error" class="form-error" role="alert"></div><div class="dialog-footer"><button class="button" type="button" data-workbench-close>取消</button><button class="button primary" type="submit">连接</button></div></form></dialog>
+  <div id="toast" role="status" class="toast" hidden></div>
+</body></html>

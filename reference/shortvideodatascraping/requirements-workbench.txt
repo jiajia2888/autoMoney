@@ -1,0 +1,5 @@
+# All five platforms, served by app.main on one port.
+-r requirements-xhs.txt
+-r requirements-douyin.txt
+-r requirements-kuaishou.txt
+-r requirements-bilibili.txt

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light"><title>哔哩哔哩 · 集流采集工作台</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261110-ui3">
+  <link rel="stylesheet" href="/bilibili-static/style.css?v=20261110-ui3">
+  <link rel="stylesheet" href="/workbench-static/platform-nav.css">
+  <script defer src="/workbench-static/workbench-v2.js?v=20261111-headless1"></script>
+  <script defer src="/bilibili-static/app-v2.js?v=20261111-client1"></script>
+  <script defer src="/workbench-static/platform-nav.js"></script>
+<link rel="stylesheet" href="/workbench-static/workbench.css?v=20261111-headless1">
+<script defer src="/workbench-static/client-login-v2.js?v=20261111-headless1"></script>
+<link rel="stylesheet" href="/workbench-static/scan-login.css?v=20261111-headless1"></head>
+<body class="bilibili-workspace">
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark">◉</span><span>集流<span class="brand-sub">内容数据工作台</span></span></a>
+    <div class="workspace"><span class="wechat-mark">哔</span><div>哔哩哔哩空间<small>BILIBILI</small></div><span class="workspace-dot"></span></div>
+    <div class="nav-caption">工作空间</div>
+    <nav aria-label="B 站导航">
+      <a href="#overview"><span aria-hidden="true">◫</span>工作概览</a>
+      <a href="#tasks"><span aria-hidden="true">☷</span>采集任务</a>
+      <a href="#accounts"><span aria-hidden="true">▦</span>账号池</a>
+      <a href="#videos"><span aria-hidden="true">▷</span>视频与文案</a>
+      <a href="#comments"><span aria-hidden="true">▤</span>评论库</a>
+    </nav>
+    <div class="sidebar-note"><span class="small-dot"></span> 本地工作空间<p>账号、任务与采集资料，<br>统一保存在本地工作台。</p><span class="version">集流 · v0.1</span></div>
+  </aside>
+  <div class="main-shell">
+    <div id="platform-nav" class="platform-nav" role="navigation" aria-label="切换平台"></div>
+    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong id="breadcrumb">工作概览</strong></div><div class="topbar-right"><span class="platform-badge"><i></i> 哔哩哔哩</span><button id="token-button" class="button small-button">登录 Key</button><button data-refresh class="icon-button" title="刷新数据" aria-label="刷新数据">↻</button></div></header>
+    <main class="bilibili-page">
+      <div class="page-heading"><div><div class="eyebrow">BILIBILI COLLECTION</div><h1 id="page-title">工作概览</h1><p id="page-description">把视频、简介与讨论整理到同一个工作空间。</p></div><button class="button primary" id="new-task">＋ 新建采集任务</button></div>
+      <div id="stats" class="stats-grid"></div>
+      <section id="view" aria-live="polite"></section>
+      <footer>集流 · 哔哩哔哩采集工作台<span id="updated-at">正在连接工作台…</span></footer>
+    </main>
+  </div>
+<dialog id="task-dialog"><form id="task-form"><div class="dialog-heading"><h2>新建 B 站采集任务</h2><button class="close-button" type="button" data-close aria-label="关闭">×</button></div><label>采集方式<select id="task-kind" name="kind"><option value="keyword">关键词搜索</option><option value="creator">UP 主主页 / UID</option><option value="url">视频链接 / BV 号 / AV 号</option></select></label><label><span id="target-label">搜索关键词</span><input id="task-target" name="target" required maxlength="4000" placeholder="输入关键词、UP 主主页或视频分享链接"></label><label>使用账号<select name="account_id"><option value="">自动选择可用账号</option></select></label><div class="form-grid"><label>视频上限<input id="max-videos" type="number" name="max_videos" min="1" max="1000" value="20" required></label><label>每条视频评论上限<input type="number" name="max_comments" min="0" max="10000" value="100" required></label></div><div class="checkbox-row"><label><input type="checkbox" name="replies" checked>包含楼中楼回复</label><label><input type="checkbox" name="download">保存视频文件</label></div><p class="field-help">评论上限包含楼中楼。单视频链接仅采集一个稿件；下载保存链接指定的分 P，默认第 1 P，支持当前会话可播放的单文件 MP4。</p><div id="task-error" class="form-error" role="alert"></div><div class="dialog-footer"><button class="button" type="button" data-close>取消</button><button class="button primary">创建任务</button></div></form></dialog>
+<dialog id="account-dialog"><form id="account-form"><div class="dialog-heading"><h2>添加 B 站账号</h2><button class="close-button" type="button" data-close aria-label="关闭">×</button></div><input type="hidden" name="id"><label>账号名称<input name="name" required maxlength="100" placeholder="如：内容研究账号"></label><label>请求间隔（秒）<input name="interval" type="number" min="3" max="60" value="5" required></label><label>Cookie（可选）<textarea name="cookies" rows="4" placeholder="默认使用手机扫码登录；也可手动粘贴已有 Cookie"></textarea></label><p class="field-help">保存账号后直接展示登录二维码，请使用对应平台手机 App 扫码确认。</p><div id="account-error" class="form-error" role="alert"></div><div class="dialog-footer"><button class="button" type="button" data-close>取消</button><button class="button" name="mode" value="save">仅保存</button><button class="button primary" name="mode" value="login">保存并扫码</button></div></form></dialog>
+<dialog id="qr-dialog"><div class="dialog-heading"><h2>B 站扫码登录</h2><button class="close-button" type="button" id="cancel-login" aria-label="关闭扫码登录">×</button></div><img id="qr-image" alt="使用哔哩哔哩 App 扫码登录"><p id="qr-status">等待扫码</p></dialog>
+<dialog id="detail-dialog"><div class="dialog-heading"><h2>任务运行记录</h2><button class="close-button" type="button" data-close aria-label="关闭">×</button></div><div id="task-detail"></div></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<dialog id="auth-dialog"><form id="auth-form"><div class="dialog-heading"><h2>连接工作台</h2><button class="close-button" type="button" data-workbench-close aria-label="关闭">×</button></div><label for="admin-token">工作空间登录 Key</label><input id="admin-token" type="password" required autocomplete="current-password"><p class="field-help">五个平台共用一个登录 Key，仅保存在当前标签页。未配置访问认证时无需填写。</p><div id="auth-error" class="form-error" role="alert"></div><div class="dialog-footer"><button class="button" type="button" data-workbench-close>取消</button><button class="button primary" type="submit">连接</button></div></form></dialog>
+</body></html>

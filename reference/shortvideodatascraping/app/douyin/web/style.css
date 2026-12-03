@@ -1,0 +1,2 @@
+/* Platform-specific content layouts; common styles are in /workbench-static/workbench.css. */
+@media(max-width:650px){.tabs{overflow-x:auto;max-width:100%}.tabs button{flex-shrink:0}}
