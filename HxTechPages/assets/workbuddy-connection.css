@@ -2,8 +2,27 @@
 .wb-connection-chip i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#98a2b3}
 .wb-connection-chip[data-state="connected"] i{background:#22a06b}
 .wb-connection-chip[data-state="checking"] i{background:#f5a524}
-.wb-connection-chip[data-state="auth_error"] i,.wb-connection-chip[data-state="error"] i{background:#e5484d}
-#workbuddyConnectionDialog{width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;padding:22px;line-height:1.7}
+.wb-connection-chip[data-state="not_installed"] i,
+.wb-connection-chip[data-state="unchecked"] i,
+.wb-connection-chip[data-state="unavailable"] i{background:#98a2b3}
+.wb-connection-chip[data-state="auth_error"] i,
+.wb-connection-chip[data-state="error"] i{background:#e5484d}
+#workbuddyConnectionDialog{width:min(560px,calc(100vw - 32px));border:0;border-radius:14px;padding:22px;line-height:1.7}
+#workbuddyConnectionDialog .wb-sub{margin:0 0 12px;color:#667085;font-size:13px}
 #workbuddyConnectionDialog p{overflow-wrap:anywhere}
-#workbuddyConnectionState{font-weight:600}
+#workbuddyConnectionState{font-weight:600;padding:10px 12px;border-radius:10px;background:#f6f7f9;margin:0 0 10px}
+#workbuddyConnectionState[data-state="connected"]{background:#ecfbf3;color:#126b43}
+#workbuddyConnectionState[data-state="not_installed"],
+#workbuddyConnectionState[data-state="auth_error"],
+#workbuddyConnectionState[data-state="error"]{background:#fff1f1;color:#b42318}
+#workbuddyConnectionState[data-state="checking"],
+#workbuddyConnectionState[data-state="unchecked"]{background:#fff8eb;color:#8a5b00}
+.wb-guide{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e8edf3}
+.wb-guide h3{margin:0 0 8px;font-size:14px}
+.wb-guide ol{margin:0;padding-left:1.2em}
+.wb-guide li{margin:0 0 10px}
+.wb-guide code{font-size:12px;background:#eef2f6;padding:1px 5px;border-radius:4px}
+.wb-cmd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.wb-cmd code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;padding:6px 10px;background:#111827;color:#f9fafb;border-radius:8px}
+#workbuddyConnectionDialog .dialog-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
 @media(max-width:900px){.top-actions{flex-wrap:wrap;gap:6px}.topbar{height:auto;min-height:64px;padding-top:10px;padding-bottom:10px}}

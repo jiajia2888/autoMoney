@@ -21,6 +21,7 @@ type Item struct {
 	dao.CartEntry
 	Title       string `json:"title"`
 	Platform    string `json:"platform"`
+	Source      string `json:"source"`
 	AccountID   uint64 `json:"account_id"`
 	AccountName string `json:"account_name"`
 	IPName      string `json:"ip_name"`
@@ -31,12 +32,19 @@ func (s *Service) Pending(ctx context.Context) ([]Item, error) {
 	if e != nil {
 		return nil, e
 	}
-	q := s.DB.WithContext(ctx).Table("cart_entries AS c").Select("c.*, v.title, v.account_id, a.platform, a.display_name AS account_name, COALESCE(p.name,'') AS ip_name").Joins("JOIN videos v ON v.id=c.video_id").Joins("JOIN benchmark_accounts a ON a.id=v.account_id").Joins("LEFT JOIN production_ips p ON p.id=c.ip_id")
+	q := s.DB.WithContext(ctx).Table("cart_entries AS c").Select("c.*, v.title, v.source, v.account_id, a.platform, a.display_name AS account_name, COALESCE(p.name,'') AS ip_name").Joins("JOIN videos v ON v.id=c.video_id").Joins("JOIN benchmark_accounts a ON a.id=v.account_id").Joins("LEFT JOIN production_ips p ON p.id=c.ip_id")
 	if len(ids) > 0 {
 		q = q.Where("c.video_id NOT IN ?", ids)
 	}
 	items := []Item{}
 	e = q.Order("c.created_at DESC, c.video_id DESC").Limit(1001).Scan(&items).Error
+	if e == nil {
+		for i := range items {
+			if items[i].Platform == "local" && items[i].Source == "wx_search_import" {
+				items[i].Platform = "wx"
+			}
+		}
+	}
 	if len(items) > 1000 {
 		return nil, ErrInput
 	}

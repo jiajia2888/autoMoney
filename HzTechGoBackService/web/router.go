@@ -96,6 +96,7 @@ func NewRouterWithDownloads(db *gorm.DB, pagesDir string, downloads *download.Se
 		c.Next()
 	})
 	r.GET("/healthz", func(c *gin.Context) { ok(c, gin.H{"service": "autoMoney"}) })
+	RegisterLocalAIRoutes(r)
 	r.GET("/api/v1/status", func(c *gin.Context) {
 		busy := false
 		if m != nil {
@@ -285,6 +286,9 @@ func NewRouterWithDownloads(db *gorm.DB, pagesDir string, downloads *download.Se
 	})
 	api.GET("/videos", func(c *gin.Context) {
 		q := platformQuery(db.Model(&dao.Video{}), c, false)
+		if c.Query("platform") == "wx" && c.Query("download_status") == "downloaded" {
+			q = db.Model(&dao.Video{}).Where("(account_id IN (SELECT id FROM benchmark_accounts WHERE platform = ?) OR (source = ? AND account_id IN (SELECT id FROM benchmark_accounts WHERE platform = ?)))", "wx", "wx_search_import", "local")
+		}
 		if status := c.Query("download_status"); status != "" {
 			if status != "downloaded" && status != "not_downloaded" {
 				fail(c, 400, "下载状态筛选无效")

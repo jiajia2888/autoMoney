@@ -69,7 +69,7 @@
  <div hidden><input id="prodSpeed" value="1"><select id="prodRatio"><option value="9:16">竖屏</option></select><select id="prodSubtitle"><option value="clean">简洁字幕</option><option value="classic">经典白字</option><option value="focus">重点强调</option></select></div>
  </div></section>
  <section id="prodPairRow" class="prod-compose-row" hidden><h4><span>4</span> 配对</h4><div class="prod-step-content" id="prodPairs"></div></section>
- <div class="prod-footer"><button class="btn primary" data-do="generate">生成数字人视频</button><small id="prodBatchHint">一张图片＋一个声音＋一篇文案，生成一条视频。</small></div>
+ <div class="prod-footer"><button type="button" class="btn" data-do="localIPAnimation">本地 IP 文案动画（康英）</button><button class="btn primary" data-do="generate">生成数字人视频</button><small id="prodBatchHint">一张图片＋一个声音＋一篇文案，生成一条视频。</small></div>
  </section>
  <aside class="prod-make-aside">
  <section class="prod-info-card"><h3 class="prod-card-heading"><span>▱</span> 当前配置</h3><div class="prod-config-content"><div id="prodConfigPreview"></div><dl><div><dt>♩ 声音</dt><dd id="prodConfigVoice">未选择</dd></div><div><dt>▤ 文案</dt><dd id="prodConfigCopy">0 字</dd></div><div><dt>▣ 画幅</dt><dd id="prodConfigRatio">9:16 竖屏</dd></div></dl></div></section>
@@ -1079,6 +1079,11 @@
  useBatch:async()=>{if(!batchCopies.size)throw Error('请先勾选文案');batchSummary();await showTab(workflow);},pickUploadedVideo:async()=>openVideoPicker(),pickSuperdirVideo:async()=>openSuperdirPicker(),pickClip:async()=>openClipPicker(),scrollSceneGen:async()=>$p('[data-workflow-panel="3"]')?.scrollIntoView({behavior:'smooth',block:'start'}),
  generate:async()=>{photoSync();if(sceneMake())return generateClipPairs();if(videoMake())return generateVideoPairs();const d=session.workspace.draft;if(photoPairs())return generatePairs();if(!d.image_id)throw Error('请先上传或选择一张图片');if(!d.voice_id)throw Error('请选择声音');if(!batchCopies.size&&!d.text.trim())throw Error('请填写文案或从文案池选择');await saveBatchCopies();if(!d.title.trim())session.change({title:d.text.trim().slice(0,30)});if(d.ratio!=='9:16'||d.avatar_id)session.change({ratio:'9:16',avatar_id:0});await session.save();const copy_ids=Array.from(batchCopies.keys());const revision=session.workspace.draft.revision;const key=JSON.stringify([session.id,revision,copy_ids]);if(!batchKeys.has(key))batchKeys.set(key,crypto.randomUUID().replaceAll('-',''));const jobs=await request(`/ips/${session.id}/batches`,'POST',{batch_id:batchKeys.get(key),revision,copy_ids});await loadJobs();toast(`已加入 ${jobs.length} 条生成任务，可在下方查看进度`);},
  create:createIP,deleteIP,save:async()=>{await session.save();toast('已保存当前IP的草稿与选择');},reload:async()=>{if(session.dirty&&(await ask('重新读取会放弃当前未保存修改，继续吗？','',true))===null)return;clearTimeout(draftSaveTimer);const dirty=session.dirty;session.dirty=false;try{session.storage?.removeItem(session.draftKey());await refreshWorkspace();}catch(e){session.dirty=dirty;session.backup();throw e;}},
+ localIPAnimation:async()=>{
+  if(!window.IPVideoBatch)throw Error('请刷新页面后重试');
+  const rows=batchCopies.size?[...batchCopies.values()].map(c=>({title:c.title||'',text:c.body||''})):[{title:session.workspace.draft.title||'',text:session.workspace.draft.text||''}];
+  await window.IPVideoBatch.importCopies(rows);
+ },
  addCopy:async()=>{if(batchCopies.size)throw Error('多选文案已在文案库中，可直接批量生成');const d=session.workspace.draft;if(!d.title.trim())session.change({title:d.text.trim().slice(0,30)});const c=await request(`/ips/${session.id}/copies`,'POST',{title:d.title,body:d.text,category:$p('#prodCopyCategory').value});session.workspace.copy_category=c.category;session.change({copy_id:c.id});await session.save();toast('已存入文案库并归属当前 IP');},
  updateCopy:async()=>{const d=session.workspace.draft;if(!d.copy_id)throw Error('请先从文案库选择，或存入一篇文案');await request(`/ips/${session.id}/copies/${d.copy_id}`,'PATCH',{title:d.title,body:d.text,category:$p('#prodCopyCategory').value});await session.save();toast('已更新文案库，原始口播仍保留');},
  sync:async()=>{const out=await syncSuperdirVoices($p('#prodTeam').value);toast(`已核验并同步：${out.voices} 个音色、${out.avatars} 个形象`);},

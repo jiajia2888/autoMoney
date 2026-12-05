@@ -24,11 +24,14 @@ import (
 	"automoney/service/download"
 	"automoney/service/frames"
 	"automoney/service/kaipai"
+	"automoney/service/keywordpool"
+	"automoney/service/localai"
 	"automoney/service/monitor"
 	"automoney/service/production"
 	"automoney/service/scene"
 	"automoney/service/transcript"
 	"automoney/service/wechat"
+	"automoney/service/wechatsearch"
 	"automoney/service/workbuddyconnection"
 	"automoney/service/yuanbao"
 	"automoney/web"
@@ -158,9 +161,17 @@ func main() {
 	}
 	m.Start(ctx)
 	router := web.NewRouterWithDownloads(db, cfg.PagesDir, downloads, m)
+	localAIRoot, _ := filepath.Abs(filepath.Join(filepath.Dir(cfg.SQLitePath), "local-ai"))
+	ipRenderScript, _ := filepath.Abs(filepath.Join(filepath.Dir(cfg.CollectorScript), "local_ip_render.py"))
+	ipVideoQueue := localai.NewVideoQueue(ctx, filepath.Join(localAIRoot, "video-queue"), localai.PythonVideoRunner(cfg.Python, ipRenderScript))
+	defer ipVideoQueue.Wait()
+	web.RegisterLocalIPVideoRoutes(router, ipVideoQueue, localAIRoot)
 	web.RegisterWechatRoutes(router, wxLogin)
 	web.RegisterWorkBuddyRoutes(router, &workbuddyconnection.Service{File: filepath.Join(cfg.Layout.DataDir, "workbuddy_connection.json")})
 	web.RegisterWechatCollectionRoutes(router, db, wxLogin)
+	wxSearch := wechatsearch.New(ctx, filepath.Join(filepath.Dir(cfg.SQLitePath), "wechat-search", "tasks.json"), wechatsearch.NewClient(filepath.Join(filepath.Dir(cfg.SQLitePath), "wx-bridge", "token")))
+	defer wxSearch.Wait()
+	web.RegisterWechatSearchRoutes(router, wxSearch)
 	web.RegisterConnectionRoutes(router,
 		benchmark.CredentialStore{Path: cfg.CredentialsFile, Platform: "dy"},
 		benchmark.CredentialStore{Path: cfg.XhsCredentialsFile, Platform: "xhs"},
@@ -190,7 +201,15 @@ func main() {
 	}
 	transcripts.Prepare = func(ctx context.Context, v dao.Video) (string, error) { return downloads.Ensure(ctx, v.ID) }
 	web.RegisterDownloadRoutes(router, downloads)
-	web.RegisterCartRoutes(router, &cart.Service{DB: db, Downloaded: downloads.DownloadedIDs})
+	cartService := &cart.Service{DB: db, Downloaded: downloads.DownloadedIDs}
+	web.RegisterCartRoutes(router, cartService)
+	wxSearch.SetCartImporter(wechatsearch.CartImporter{
+		DB:         db,
+		LocalDir:   filepath.Join(filepath.Dir(cfg.SQLitePath), "downloads", "local"),
+		Add:        cartService.Add,
+		Downloaded: downloads.DownloadedIDs,
+	})
+	downloads.SearchRun = wxSearch.DownloadCartVideo
 	productionService := &production.Service{DB: db, Root: filepath.Join(filepath.Dir(cfg.SQLitePath), "production", "images"), Python: cfg.Python, Script: filepath.Join(filepath.Dir(cfg.CollectorScript), "superdir_auth_check.py"), CloneScript: filepath.Join(filepath.Dir(cfg.CollectorScript), "superdir_voice_clone.py"), Ctx: ctx}
 	productionService.DownloadedIDs = downloads.DownloadedIDs
 	productionService.EnqueueTranscript = func(id uint64) error { _, err := transcripts.Enqueue(id); return err }
@@ -201,6 +220,23 @@ func main() {
 	productionService.StartKeepalive(ctx)
 	defer productionService.WaitVoiceClones()
 	web.RegisterProductionRoutes(router, productionService)
+	keywordPools := keywordpool.New(filepath.Join(filepath.Dir(cfg.SQLitePath), "keyword-pools", "subscriptions.json"), db, productionService)
+	keywordPools.Configure(keywordpool.Deps{
+		Bridge: wechatsearch.NewClient(filepath.Join(filepath.Dir(cfg.SQLitePath), "wx-bridge", "token")),
+		ImportDirect: func(ctx context.Context, items []wechatsearch.DirectItem, ipID uint64) (wechatsearch.ImportCartResult, error) {
+			return wxSearch.ImportDirect(ctx, items, ipID)
+		},
+		EnqueueTranscript: func(videoID uint64) error {
+			_, err := transcripts.Enqueue(videoID)
+			return err
+		},
+		Copies:          productionService,
+		MaxImportPerRun: 1,
+		Tick:            45 * time.Second,
+	})
+	keywordPools.Start(ctx)
+	defer keywordPools.Wait()
+	web.RegisterKeywordPoolRoutes(router, keywordPools)
 	frameService := &frames.Service{Ctx: ctx, Root: filepath.Join(filepath.Dir(cfg.SQLitePath), "frames"), Prepare: downloads.Ensure}
 	defer frameService.Wait()
 	web.RegisterFrameRoutes(router, db, frameService)
@@ -272,7 +308,8 @@ func main() {
 		Quit:   stop,
 	}
 	web.RegisterAppRoutes(router, updater, func(c context.Context) []appupdate.Check { return appupdate.Doctor(c, doctorInput) }, stop)
-	srv := &http.Server{Addr: cfg.Address, Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	// WriteTimeout must cover bridge play import (search → cart), not only short JSON APIs.
+	srv := &http.Server{Addr: cfg.Address, Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 10 * time.Minute, IdleTimeout: 60 * time.Second}
 	go func() {
 		log.Printf("autoMoney %s: http://%s", version, cfg.Address)
 		if cfg.Layout.Packaged {

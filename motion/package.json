@@ -1,0 +1,10 @@
+{
+  "name": "automoney-ip-motion",
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.531",
+    "remotion": "4.0.531",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  }
+}

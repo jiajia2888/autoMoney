@@ -38,6 +38,7 @@ type Service struct {
 	Ctx                                        context.Context
 	Run                                        func(context.Context, dao.Video) error
 	WechatRun                                  func(context.Context, dao.Video, string) error
+	SearchRun                                  func(context.Context, dao.Video, string) error
 	mu                                         sync.Mutex
 	jobs                                       map[uint64]Job
 	busy                                       bool
@@ -245,7 +246,13 @@ func (s *Service) Start(id uint64) (Job, error) {
 			run = s.runPython
 		}
 		var err error
-		if s.isWechat(v) {
+		if s.isLocal(v) && v.Source == "wx_search_import" {
+			if s.SearchRun == nil {
+				err = errors.New("搜索片源下载未接线，请重启服务")
+			} else {
+				err = s.SearchRun(ctx, v, s.path(v))
+			}
+		} else if s.isWechat(v) {
 			err = s.WechatRun(ctx, v, s.path(v))
 		} else if s.isXhs(v) && s.Run == nil {
 			err = s.runXhsPython(ctx, v)

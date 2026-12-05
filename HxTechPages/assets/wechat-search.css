@@ -1,0 +1,22 @@
+.wx-search-connection{display:flex;gap:16px;justify-content:space-between;align-items:center;padding:15px 18px;border:1px solid #f2d7a6;background:#fff8eb;border-radius:10px;margin:0 0 18px;color:#82561c}
+.wx-search-connection[data-state="ready"]{background:#edf8f2;border-color:#b6dbc7;color:#246544}
+.wx-search-form,.wx-search-actions,.wx-search-monitor{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}
+.wx-search-form label,.wx-search-monitor label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#576273}
+.wx-search-form label:first-child{flex:1;min-width:180px}
+.wx-search-form input,.wx-search-form select,.wx-search-actions select,.wx-search-monitor input[type="number"],.wx-search-monitor select{padding:9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#263749;max-width:100%}
+.wx-search-actions select{min-width:170px;max-width:360px;flex:1}
+.wx-search-progress{padding:16px;background:#f6f8fa;border:1px solid var(--line);border-radius:10px;margin:14px 0}
+.wx-search-progress progress{width:100%;height:9px;accent-color:#e68943;margin:10px 0}
+.wx-search-progress p{margin:3px 0;overflow-wrap:anywhere}
+.wx-search-monitor{padding:14px 0;border-top:1px solid var(--line);margin-top:20px}
+.wx-search-monitor .wx-search-check{display:flex;flex-direction:row;align-items:center;align-self:center}
+.wx-search-table{max-height:580px;overflow:auto;border:1px solid var(--line);border-radius:9px}
+.wx-search-table table{min-width:940px;width:100%;border-collapse:collapse;font-size:12px}
+.wx-search-table th{position:sticky;top:0;background:#f6f8fa;z-index:1;white-space:nowrap}
+.wx-search-table td,.wx-search-table th{padding:12px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.wx-search-table td:nth-child(2){min-width:190px;max-width:340px}.wx-search-table td:nth-child(3){min-width:130px;max-width:210px}
+.wx-search-table strong{font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}.wx-search-table small{display:block;color:#7b8793;font-size:11px;overflow-wrap:anywhere;margin-top:7px}
+#wxSearchError{white-space:pre-wrap;overflow-wrap:anywhere}#view-wxsearch{min-width:0}#view-wxsearch .connection-hint{line-height:1.7}
+@media(max-width:700px){.wx-search-connection{align-items:start;flex-direction:column}.wx-search-actions{align-items:stretch}.wx-search-actions select{max-width:100%}.wx-search-monitor{align-items:stretch}.wx-search-monitor label{flex:1;min-width:120px}}
+
+.wx-search-table td:last-child{min-width:150px}.wx-search-table td:last-child button{margin:0 5px 7px 0}

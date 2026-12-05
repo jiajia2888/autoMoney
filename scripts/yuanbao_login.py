@@ -100,12 +100,30 @@ def _try_click_wechat_tab(page):
         pass
 
 
+def _launch_browser(pw, headless=True, proxy_server=None):
+    """Prefer Playwright Chromium; on Windows/dev fall back to installed Google Chrome.
+
+    Always uses a fresh isolated context later — never the user's daily Chrome profile.
+    """
+    opts = {'headless': headless, 'timeout': 45000}
+    if proxy_server:
+        opts['proxy'] = {'server': proxy_server}
+    try:
+        return pw.chromium.launch(**opts)
+    except Exception as bundled:
+        try:
+            opts['channel'] = 'chrome'
+            return pw.chromium.launch(**opts)
+        except Exception:
+            raise bundled from None
+
+
 def _login_once(path, timeout=300, proxy_server=None, headless=True):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         stage = '启动浏览器'
-        browser = pw.chromium.launch(headless=headless, timeout=45000, proxy={'server':proxy_server} if proxy_server else None)
+        browser = _launch_browser(pw, headless=headless, proxy_server=proxy_server)
         context = None
         capture = None
         try:
@@ -204,7 +222,7 @@ if __name__ == '__main__':
         result = login(args.credentials_file, proxy_server=args.proxy_server)
     except ValueError as exc:
         result = {'error': str(exc)}
-    except Exception as exc:
-        result = {'error': '元宝登录浏览器未能启动，请安装项目Playwright Chromium后重试'}
+    except Exception:
+        result = {'error': '元宝登录浏览器未能启动：请安装本机 Google Chrome，或执行 make yuanbao-browser-setup 安装项目 Playwright Chromium 后重试'}
     print(json.dumps(result, ensure_ascii=False))
     raise SystemExit(1 if 'error' in result else 0)

@@ -1,5 +1,13 @@
 # 本地多账号监控架构
 
+## 视频号关键词搜索
+
+`service/wechatsearch`直接请求本机固定HTTP桥接127.0.0.1:2026，读取当前数据库同目录下`wx-bridge/token`，禁用环境代理和重定向；不复用投手会话。`web/wechat_search.go`注册`/api/v1/wechat/search/status`、任务列表/新建/读取/删除及`next`、`cancel`、`detail`接口，继承本机Host/origin限制。前端`wechat-search.js`作为视频号专属视图接入原导航。
+
+搜索任务独立保存于数据库同目录的`wechat-search/tasks.json`，使用临时文件/同步/替换保存，无数据库模型变更或迁移；搜索结果不会自动进入监控作品表。每次串行执行一个搜索或详情请求，本轮1至5页，单任务最多10页/500条/每轮4分钟；成功页逐页保存，取消丢弃迟到页，失败保留此前页，重复游标或全重复页停止。重启不自动续跑遗留任务。作品ID以字符串公开，内部游标及nonce不返回前端，不保存原始响应和签名媒体地址。详情检查作品/作者身份后更新计数，缺失计数保留null。
+
+选择作者复用原`POST /api/v1/accounts?platform=wx`与现有验证、去重、监控调度，批次最多20位，逐位显示部分失败，不自动添加所有搜索命中的作者。桥接与投手作品标识、分享/下载路径仍需真实核验，搜索结果不直接进入元宝下载、本地播放或内容处理。
+
 `superdir_generate.py` 在 `audio_ready` 阶段将 `open_cap_task` 配音 `object.duration` 毫秒除以1000，转换为 `video/compose` 所需秒数，并验证有限正数；写入 `compose_duration_seconds` 后持久化 `compose_submitting`，再提交合成。提交前重新核验形象团队和就绪状态；未知写入仍停止自动重复提交。不要将旧接口说明里根据1002响应推断的毫秒单位用于合成接口。
 
 `superdir_media.py` 仅用于无凭据的成片下载，限制初始及重定向 URL 为可信超级编导/阿里云 HTTPS 域名。默认连接失败且系统 DNS 返回198.18.0.0/15虚拟地址时，对该域名用 TCP DNS 查真实公网地址再连接；默认解析器223.5.5.5，可用 `AUTOMONEY_SUPERDIR_DNS_SERVER` 指定解析器IP。连接地址切换仍保留原 Host、SNI 与证书校验，不改系统设置，也不向 DNS 发送媒体路径或凭据；失败保留video_ready以便重试下载。

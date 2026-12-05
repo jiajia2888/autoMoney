@@ -1,3 +1,45 @@
+# 当前任务：视频号关键词搜索页面与任务接入（2026-12-03）
+
+- 用户确认电脑视频号能正常播放，并要求现在接入功能供测试。按最新指令先实现可测试入口，桥接未接入时明确显示真实状态，不再把真实链路通过作为页面实施前置条件。
+- 拟改service/wechatsearch（本机HTTP适配、持久任务、分页/取消/去重/详情）、web/wechat_search.go、main.go、前端独立关键词搜索视图及定向测试/文档；复用已有账号添加API。仅更新工作区9011，保留安装版9010与其凭据。分享下载/内容处理仍待实际媒体身份验证，不伪造链接。
+
+## 本轮已接入并部署（2026-12-03）
+
+- 已增加视频号专属左侧「关键词搜索」，可创建/切换/删除持久任务、显示逐页进度、继续下一页、取消、作品ID去重、查看原始互动字段和详情身份核验。搜索结果独立保存`.local/wechat-search/tasks.json`，不自动写入监控视频表；无需迁移。每轮1至5页，任务最多10页/500条，串行搜索/详情，任务上限100个；重启保留结果并中断遗留运行任务。
+- 选择作者复用原账号API，按作者ID去重、最多20位，可选IP/间隔/是否启用；只开达标提醒、每次50条、不自动下载。身份不符详情、未知计数、重复游标、空列表和迟到取消响应均不伪造成功；节点令牌/nonce/游标不返回前端。
+- 8个Go service/web测试（含子测试）定向通过，go vet ./...和Windows构建通过；前端原63项测试通过（更新了静态资源版本断言）。浏览器隔离脚本scripts/check_wechat_search_browser.py验证分页/详情/作者去重添加/取消删除/平台切换及1440、1100、390宽度，通过，page_errors=[]；所有写入拦截，未添加真实作者。截图.local/checks/wechat-search-fixture.png为模拟验收，不是真实微信结果。
+- 全量go test ./...失败4项：production图片权限、scene密钥权限、wechat会话权限、web连接文件权限；Python116项中4失败/1跳过，失败也全为现有POSIX0600权限断言在Windows下返回0666。不改无关源码/测试掩盖失败。日志.local/logs/wechat-search-go-tests.log、wechat-search-python-tests.log。
+- 开始验收时9011已停止，原9010 PID28680保留。构建/启动后完成真实界面检查与一次「风景」任务：桥接state=waiting、clients=0、搜索与详情未就绪，任务error/0页/0条；前端如实显示，截图.local/checks/wechat-search-live.png，page_errors=[]。用户已确认播放正常，不再等待播放确认或要求重复重开。
+- 最终构建部署至工作区9011，PID36800，healthz正常；新任务在重启后保留。旧二进制备份.local/autoMoney-before-wechat-search.exe。没有改9010、复制凭据、迁移、推送或发布安装包。测试入口http://127.0.0.1:9011 → 视频号 → 关键词搜索。
+- 未完成：桥接页面真实接入、真实搜索两页与详情指标验收，以及搜索结果的分享/下载、本地播放/转写/切片；本次交付可测试的页面/API，不表示真实微信搜索已经成功。下一步继续排查页面注入/进程代理接入，页面连接恢复后即可用当前入口复测。
+
+# 视频号关键词搜索链路验证（2026-12-01）
+
+## 2026-12-02 实际启动进展
+
+- 用户明确允许管理员启动、安装SunnyNet根证书并接入桌面微信；已通过RunAs启动固定校验文件，桥接PID19656，管理员启动器PID34556。用户已确认桌面证书安装并打开电脑微信的视频号独立窗口。
+- 桥接日志确认证书与网络链路正常、注入引擎已就绪，API2026正常；当前返回clients=0、search_ready_clients=0、profile_ready_clients=0，真实搜索尚未发起。投手网页登录与桌面客户端桥接仍分别保留。
+- 用户已在电脑微信视频号独立窗口按Ctrl+R；复查仍为clients=0/search_ready_clients=0/profile_ready_clients=0。SunnyFilter2驱动运行中，日志没有视频号页面请求或页面WebSocket注册；只读探测仍失败，未发起实际搜索。
+- 上游issues #128/#124/#131有微信4.2.0.13同症状，但维护者及用户反馈表明部分环境/账号正常，尚不能断言版本整体不兼容。最新版v5.7.21未找到明确对应修复，未盲目替换v5.7.14。injection.started只说明StartProcess成功，生命周期禁用时wechat_running=false不能用作微信未运行证据。
+- 用户已关闭并重新打开视频号独立窗口；2026-12-02 11:42复测仍clients=0，探测脚本未发起搜索。随后在已有授权范围内管理员重启同一校验通过的v5.7.14，11:44启动成功，新PID9064，证书已存在无需重装，注入与网络自检成功，页面连接仍为0。未重启/关闭微信主程序、未修改全局代理/自动点击窗口、未改9010/9011服务或业务数据库。
+- 确认v5.7.21仍使用相同ProcessAddName(WeChatAppEx.exe)/StartProcess启动逻辑，未找到明确对应修复，未替换二进制。当前检测到两组微信进程，但没有页面客户端，不能把多实例直接当作根因。
+- 正等待用户确认重新打开的视频号能否加载新内容并播放，用于区分微信页面联网与桥接接入问题；不要继续要求重复Ctrl+R或重开窗口。真实搜索/下一页/详情、搜索任务页面、分享下载及内容处理均尚未验收或实现。
+
+## 2026-12-01 准备过程（历史记录，当前状态以上节为准）
+
+- 用户授权先验证本机桥接：一个关键词、少量结果、下一页与详情，核对作品/作者身份及互动计数；通过后再接独立搜索任务页面和内容处理。
+- 桌面微信4.2.0.13运行中，但2025/2026/2027未监听；当前无桥接。正在准备固定wx_channel v5.7.14及只读探测脚本，尚未启动、安装证书或验证真实数据。
+- 新增scripts/wechat_bridge_probe.py、9项回归测试、scripts/windows_wechat_bridge.ps1和docs/wechat-keyword-search.md。实探测报告.local/wx-bridge/probe-report.json明确为无法连接本机桥接；模拟测试通过不代表真实链路通过。
+- 上游启动器要求管理员权限并安装SunnyNet根证书，已向用户说明具体变更并提出确认；等待答复，准备工作继续。
+- 验证工具9项测试、Python编译和PowerShell语法检查通过，实际状态/探测均明确离线。直接GitHub下载及并发分段下载遇到超时，最终经公共GitHub下载镜像断点续传取得47625728字节文件，SHA256严格匹配固定值39c9e27b29a48eef5ead2f0f016772b9e3149c2eff7affc4aac1734ef3e27e6d；校验后复制到.local/wx-bridge/wx_channel_v5.7.14.exe，Prepare成功，生成本项目独立令牌和禁云端/雷达的配置。未启动任何上游二进制，未安装证书或修改代理。
+- 当前未做搜索页面、未写业务数据、未测试分享/下载；按用户要求等真实链路通过后再接后续阶段。下一步等待用户对管理员启动/根证书的确认；允许后启动脚本Start，用户可能需接受UAC并打开一个视频号独立窗口，之后用探测脚本验证。
+
+# Windows工作区部署记录（2026-12-01，修正此前PowerShell管道导致的文档乱码）
+
+- 本工作区独立运行于9011，原安装版9010保留，未复制任何账号凭据。首次部署基于b663de1；用户拉取最新后已升级到183212c，PID32228，小红书入口和接口检查正常，9项小红书测试通过。
+- 升级前备份数据库.local/monitor-before-183212c.db和旧二进制.local/autoMoney-before-183212c.exe；显式迁移完成。登录自启脚本scripts/windows_service.ps1保留。旧Windows源码适配备份在stash@{0}，新版本已有自己的平台兼容实现，未覆盖上游。
+- 工作区Python依赖已安装，平台尚未登录，whisper-cli和模型未安装，真实采集/下载/转写未验证。最新页面截图.local/screenshots/xhs-restored.png。
+
 ## 已安装：Agent Relay v2 协作骨架（2026-12-03，Claude Code）
 
 - 运行 `agent-relay/install.sh --lang zh --new`：新增 `.agent/`（规则真相源 `.agent/rules.md`、口令手册、gen-now.py）、CODEX.md / ANTIGRAVITY.md / GEMINI.md / `.cursor/rules/agent-relay.mdc`、CONTEXT.md、docs/FEATURES.md、docs/VERIFY.md、docs/里程碑流水.md、`.scratch/active|archive`；本机装了 post-commit（刷新 docs/NOW.md）与 pre-commit（拦密钥/大文件）钩子，换机需重跑 `.agent/install.sh`。
@@ -11,7 +53,7 @@
 - 提交前扫描：.env 仅有 .env.example 占位；测试/脚本中的 token 均为夹具值；zip 内示例 JSON 已脱敏。.DS_Store 按 .gitignore 排除。
 - 未运行该目录代码或测试；未推送。
 
-## 已修复：GPT Image 2.6 生图改竖版（2026-11-24，Claude Code）
+# 已修复：GPT Image 2.6 生图改竖版（2026-11-24，Claude Code）
 - 现象（用户截图，IP 思阔说素书 视频 #4584 图#3）：GPT 结果是方图，WB 结果竖版。实测 GPT Image 2.6 不传尺寸时固定返回 1254×1254（参考图 720×1280、提示词「竖版构图」均无效；旧资产 203 同样是方图）；WorkBuddy 输出 1024×1536。XMLink `/models` 不提供尺寸元数据。
 - 同时确认：用户 22:23 的任务 f2d03822 已走新代码，`3.jpg.host.json` 记录了自有公网链接，生图成功（公网链接方案真实可用）。
 - 付费实测（用户同意最多 2 次，实际 1 次）：chat/completions 请求体加 `"size":"1024x1536"`，HTTP 200、64 秒，返回 1024×1536 竖版，人物一致、换装换景正常。结果在 `.local/scene/url-test/size-param.*`（未提交）。
@@ -1889,3 +1931,9 @@
 ## 提交并推送当前工作区（2026-12-01）
 - 用户明确授权提交并PUSH代码。本轮将积累的应用源码、测试、打包脚本、协作与接口说明纳入提交；本机配置、密钥、会话、数据库、dist/build包保持忽略，另忽略超级编导分析时下载/生成的web/_extract/shots/audio/.workbuddy快照。保留分析脚本与Markdown说明，未删除本地资料。
 - 提交前make check全量通过（Go tests/vet/Windows vet、Python测试、Node63项），日志.local/logs/pre-push-20261201.log；git diff --check通过，待提交文本完成凭据模式检查无命中。视频号关键词搜索仍受会话核验失败阻碍，本次不得将其描述为已接入；详见11月23日记录。推送不等于部署/发布EXE。
+
+## 本地 AI 独立菜单（2026-12-03）
+- 用户确定独立左侧菜单。已在9011接入「本地 AI 工作台」：真实服务/节点检测、内嵌ComfyUI、配音/口播/Wan2.2/换衣工作流下载。详细交接 `.scratch/active/local-ai/HANDOFF.md`，操作说明 `docs/local-ai.md`。
+- 复用 D:/AI/ComfyUI 与已有模型环境，不修改外部项目源码/配置；启动脚本 scripts/windows_comfyui.ps1 将日志、输入、输出、临时及用户目录指定为本仓库 .local/local-ai。8188已启动并验证CosyVoice/EchoMimic/Wan节点；9011工作区已更新重启。检测9010仍有进程监听，本轮未操作它。
+- 验证：新增服务单测、service/localai及web的vet、构建、JS语法与前端63项通过；check_local_ai_browser.py确认真实菜单/状态/模板/iframe canvas及模拟离线状态，未提交模型推理或业务写入。web全量存在既有Windows权限测试失败TestConnectionPersistenceAndRedaction（要求0600），未改无关用例。
+- 边界：这是原生工作流测试入口，未完成本轮声音/视频生成质量验收，也未实现素材自动入库或生产流程本地引擎。无数据库迁移、未提交/推送、未发布安装版EXE。

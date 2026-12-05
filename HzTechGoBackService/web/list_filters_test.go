@@ -93,6 +93,26 @@ func TestDownloadFilterBeforeCountAndPagination(t *testing.T) {
 	if data["total"] != float64(0) {
 		t.Fatal(data)
 	}
+	// Only search-origin local files belong in the video-channel downloaded cart.
+	local := dao.BenchmarkAccount{Platform: "local", PlatformAccountID: "wx_search_import"}
+	db.Create(&local)
+	localDir := filepath.Join(root, "downloads", "local")
+	os.MkdirAll(localDir, 0700)
+	for _, source := range []string{"wx_search_import", "local_upload"} {
+		v := dao.Video{AccountID: local.ID, PlatformID: "fixture_" + source, Source: source}
+		db.Create(&v)
+		if err = os.Link(fixture, filepath.Join(localDir, v.PlatformID+".mp4")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data = filterGET(t, r, "videos?platform=wx&download_status=downloaded", 200)["data"].(map[string]any)
+	if data["total"] != float64(1) {
+		t.Fatal(data)
+	}
+	rows := data["items"].([]any)
+	if rows[0].(map[string]any)["source"] != "wx_search_import" {
+		t.Fatal(rows)
+	}
 	data = filterGET(t, r, "videos?platform=dy&download_status=downloaded&q=no-match", 200)["data"].(map[string]any)
 	if data["total"] != float64(0) {
 		t.Fatal(data)

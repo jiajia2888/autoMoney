@@ -356,7 +356,7 @@ test('视频二创 is one page and step 4 reuses the video compose card with AI 
  assert.match(fill,/known\.has\(c\.id\)/);
  assert.match(fill,/PhotoBatch\.MAX_IMAGES/);
  const html=fs.readFileSync('HxTechPages/index.html','utf8');
- assert.match(html,/\/assets\/production\.js\?v=20261124-superdirpick2/);
+ assert.match(html,/\/assets\/production\.js\?v=20261204-localip1/);
 });
 test('selected copy cards can be removed from the batch without deleting the copy',()=>{
  const production=fs.readFileSync('HxTechPages/assets/production.js','utf8');
@@ -388,7 +388,7 @@ test('copy library cards show created time and can delete via library API',()=>{
  assert.match(production,/request\(`\/library\/copies\/\$\{c\.id\}`,'DELETE'\)/);
  assert.match(production,/batchCopies\.delete\(c\.id\)/);
  assert.match(css,/\.copy-delete-link/);
- assert.match(html,/production\.js\?v=20261124-superdirpick2/);
+ assert.match(html,/production\.js\?v=20261204-localip1/);
  const ctx=vm.createContext({esc:s=>s,isVariantCopy:()=>false,platLabel:()=>'视频号',batchCopies:new Map(),detailCopyId:0,session:{id:1}});
  const start=production.indexOf(' function copyListExcerpt('),end=production.indexOf(' function renderCopyDetail(',start);
  vm.runInContext(production.slice(start,end),ctx);
@@ -407,7 +407,7 @@ test('material library collapses the production header to one toolbar row',()=>{
  assert.match(css,/body\.prod-material #pageDesc\{display:none\}|body\.prod-material \.heading \.eyebrow,body\.prod-material \.date-label,body\.prod-material #pageDesc\{display:none\}/);
  assert.match(app,/classList\.remove\('prod-material','prod-view'\)/);
  assert.match(html,/production\.css\?v=20261124-superdirpick2/);
- assert.match(html,/production\.js\?v=20261124-superdirpick2/);
+ assert.match(html,/production\.js\?v=20261204-localip1/);
 });
 test('copy library left cards stay compact with truncated excerpts',()=>{
  const production=fs.readFileSync('HxTechPages/assets/production.js','utf8');
@@ -469,7 +469,7 @@ test('single date range: one group per page, auto-apply, inclusive hint and vali
  const html=fs.readFileSync('HxTechPages/index.html','utf8');
  assert.equal((html.match(/class="date-filter date-range"/g)||[]).length,2);
  assert.doesNotMatch(html,/overDateFrom|overDateTo|发现过万日期<input|id="notificationFilter"/);
- assert.match(html,/app\.js\?v=20261121-datepresets1/);assert.match(html,/app\.css\?v=20261121-datepresets1/);
+ assert.match(html,/app\.js\?v=20261203-search1/);assert.match(html,/app\.css\?v=20261121-datepresets1/);
  assert.doesNotMatch(source,/over_date_from|over_date_to|\$\('#publishedFrom'\)\.value\)q\.set/);
  const ctx=vm.createContext({});
  vm.runInContext(source.slice(source.indexOf('const DATE_VALUE='),source.indexOf('function bindDateRange(')),ctx);

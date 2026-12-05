@@ -17,6 +17,8 @@ check:
 	cd $(GO_DIR) && go test ./... && go vet ./... && GOOS=windows CGO_ENABLED=0 go vet ./...
 	.venv/bin/python -m unittest discover -s scripts -p 'test_*.py'
 	node --check HxTechPages/assets/app.js
+	node --check HxTechPages/assets/wechat-search.js
+	node --check HxTechPages/assets/local-ai.js
 	node --check HxTechPages/assets/workbuddy-connection.js
 	node --check HxTechPages/assets/cart.js
 	node --check HxTechPages/assets/production.js
@@ -49,4 +51,6 @@ service-uninstall:
 
 .PHONY: yuanbao-browser-setup
 yuanbao-browser-setup:
-	.venv/bin/python -m playwright install chromium
+	@if [ -x .venv/bin/python ]; then .venv/bin/python -m playwright install chromium; \
+	elif [ -x .venv/Scripts/python.exe ]; then .venv/Scripts/python.exe -m playwright install chromium; \
+	else echo "missing .venv python; create venv first"; exit 1; fi

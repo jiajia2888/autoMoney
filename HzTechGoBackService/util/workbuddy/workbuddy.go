@@ -61,10 +61,26 @@ func candidates() (nodes, entries []string) {
 	}
 	if runtime.GOOS == "windows" {
 		// Electron apps install per-user under %LOCALAPPDATA%\Programs by default,
-		// per-machine under %ProgramFiles%. Unverified on a real Windows box yet.
-		local, pf := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")
-		for _, base := range []string{filepath.Join(local, "Programs", "WorkBuddy"), filepath.Join(pf, "WorkBuddy")} {
+		// per-machine under %ProgramFiles% / %ProgramW6432%. Some machines use a
+		// non-C: "Program Files" (e.g. D:\Program Files\WorkBuddy).
+		local, pf, pf64 := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles"), os.Getenv("ProgramW6432")
+		bases := []string{filepath.Join(local, "Programs", "WorkBuddy"), filepath.Join(pf, "WorkBuddy"), filepath.Join(pf64, "WorkBuddy")}
+		for _, drive := range []string{`C:\`, `D:\`, `E:\`} {
+			bases = append(bases, filepath.Join(drive, "Program Files", "WorkBuddy"), filepath.Join(drive, "Program Files (x86)", "WorkBuddy"))
+		}
+		seen := map[string]bool{}
+		for _, base := range bases {
+			if base == "" || seen[base] {
+				continue
+			}
+			seen[base] = true
 			entries = append(entries, filepath.Join(base, "resources", "app.asar.unpacked", filepath.FromSlash(liteEntry)))
+			// WorkBuddy ships a Node binary under %USERPROFILE%\.workbuddy\binaries\node\versions\<ver>\node.exe
+		}
+		if home != "" {
+			if vers, err := filepath.Glob(filepath.Join(home, ".workbuddy", "binaries", "node", "versions", "*", "node.exe")); err == nil {
+				nodes = append(nodes, vers...)
+			}
 		}
 	} else {
 		nodes = append(nodes, filepath.Join(home, ".nvm/versions/node/v22.19.0/bin/node"))

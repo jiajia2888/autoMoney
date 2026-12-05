@@ -77,3 +77,14 @@ class LoginNetworkFallbackTest(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(run.call_args_list[0].kwargs['headless'], True)
             self.assertEqual(run.call_args_list[1].kwargs['headless'], False)
+
+    def test_launch_falls_back_to_chrome_channel(self):
+        from unittest.mock import MagicMock
+        import yuanbao_login as y
+        pw = MagicMock()
+        chrome = MagicMock(name='chrome-browser')
+        pw.chromium.launch.side_effect = [RuntimeError('no bundled chromium'), chrome]
+        self.assertIs(y._launch_browser(pw, headless=True), chrome)
+        self.assertEqual(pw.chromium.launch.call_count, 2)
+        self.assertNotIn('channel', pw.chromium.launch.call_args_list[0].kwargs)
+        self.assertEqual(pw.chromium.launch.call_args_list[1].kwargs.get('channel'), 'chrome')
